@@ -119,3 +119,140 @@ def test_system_repo_lock_result_is_respected():
     assert _acquire_system_repo_lock(FakeBase(True), utils) is True
     assert _acquire_system_repo_lock(FakeBase(False), utils) is False
     assert calls == [(1, 2), (1, 2)]
+
+
+def test_run_install_completes_mocked_transaction(monkeypatch):
+    import sys
+    from types import ModuleType
+
+    from dnf_candy import transaction as transaction_module
+
+    class FakeDownloadCallbacks:
+        def add_new_download(self, user_data, description, total_to_download): pass
+        def progress(self, user_cb_data, total_to_download, downloaded): pass
+        def end(self, user_cb_data, status, msg): pass
+
+    class FakeTransactionCallbacks:
+        def verify_start(self, total): pass
+        def verify_progress(self, amount, total): pass
+        def transaction_start(self, total): pass
+        def transaction_progress(self, amount, total): pass
+        def elem_progress(self, item, amount, total): pass
+        def install_progress(self, item, amount, total): pass
+        def install_stop(self, item, amount, total): pass
+        def uninstall_progress(self, item, amount, total): pass
+        def uninstall_stop(self, item, amount, total): pass
+        def script_error(self, item, nevra, script_type, return_code): pass
+        def unpack_error(self, item): pass
+        def cpio_error(self, item): pass
+
+    class FakePackage:
+        def get_nevra(self): return "hello-0:1-1.x86_64"
+        def get_download_size(self): return 1024
+
+    package = FakePackage()
+
+    class FakeItem:
+        def get_package(self): return package
+        def get_action(self): return 1
+
+    item = FakeItem()
+
+    class FakeTransaction:
+        TransactionRunResult_SUCCESS = 0
+
+        def __init__(self):
+            self.callbacks = None
+
+        def get_problems(self): return 0
+        def get_resolve_logs_as_strings(self): return []
+        def get_transaction_packages(self): return [item]
+        def download(self): pass
+        def check_gpg_signatures(self): return True
+        def get_gpg_signature_problems(self): return []
+        def set_callbacks(self, callbacks): self.callbacks = callbacks
+        def set_description(self, description): self.description = description
+        def run(self):
+            self.callbacks.verify_start(1)
+            self.callbacks.verify_progress(1, 1)
+            self.callbacks.transaction_start(1)
+            self.callbacks.transaction_progress(1, 1)
+            self.callbacks.elem_progress(item, 0, 1)
+            self.callbacks.install_progress(item, 1, 1)
+            self.callbacks.install_stop(item, 1, 1)
+            return 0
+        def transaction_result_to_string(self, result): return "success"
+        def get_rpm_messages(self): return []
+
+    resolved_transaction = FakeTransaction()
+
+    class FakeGoal:
+        def __init__(self, base): self.specs = []
+        def add_rpm_install(self, spec): self.specs.append(spec)
+        def resolve(self): return resolved_transaction
+
+    class FakeRepoSack:
+        def create_repos_from_dir(self, directory): pass
+        def size(self): return 1
+        def load_repos(self): pass
+
+    option = SimpleNamespace(set=lambda priority, value: None)
+    config = SimpleNamespace(get_installroot_option=lambda: option)
+    variables = SimpleNamespace(set=lambda name, value: None)
+    repo_sack = FakeRepoSack()
+
+    class FakeBase:
+        def get_config(self): return config
+        def load_config(self): pass
+        def get_vars(self): return variables
+        def setup(self): pass
+        def lock_system_repo(self, access, blocking): return True
+        def get_repo_sack(self): return repo_sack
+        def set_download_callbacks(self, callbacks): self.download_callbacks = callbacks
+
+    base_module = SimpleNamespace(
+        Base=FakeBase,
+        Goal=FakeGoal,
+        GoalProblem_NO_PROBLEM=0,
+        Transaction=FakeTransaction,
+        transaction=SimpleNamespace(transaction_item_action_to_string=lambda action: "Install"),
+    )
+    repo_module = SimpleNamespace(
+        DownloadCallbacks=FakeDownloadCallbacks,
+        DownloadCallbacksUniquePtr=lambda callbacks: callbacks,
+    )
+    rpm_module = SimpleNamespace(
+        TransactionCallbacks=FakeTransactionCallbacks,
+        TransactionCallbacksUniquePtr=lambda callbacks: callbacks,
+        to_full_nevra_string=lambda nevra: str(nevra),
+    )
+    libdnf5 = SimpleNamespace(base=base_module, repo=repo_module, rpm=rpm_module)
+
+    package_module = ModuleType("libdnf5")
+    package_module.__path__ = []
+    conf_module = ModuleType("libdnf5.conf")
+    conf_module.Option = SimpleNamespace(Priority_COMMANDLINE=10)
+    utils_module = ModuleType("libdnf5.utils")
+    utils_module.LockAccess_WRITE = 1
+    utils_module.LockBlocking_BLOCKING = 2
+    monkeypatch.setitem(sys.modules, "libdnf5", package_module)
+    monkeypatch.setitem(sys.modules, "libdnf5.conf", conf_module)
+    monkeypatch.setitem(sys.modules, "libdnf5.utils", utils_module)
+    monkeypatch.setattr(transaction_module, "import_libdnf5", lambda: libdnf5)
+    monkeypatch.setattr(transaction_module, "_REPO_DIRS", ("/fake/repos",))
+    monkeypatch.setattr(transaction_module.os.path, "isdir", lambda path: True)
+    monkeypatch.setattr(transaction_module, "terminal_columns", lambda: 80)
+    monkeypatch.setattr(transaction_module, "supports_color", lambda: False)
+
+    output = _Tty()
+    result = run_install(
+        ["hello"],
+        installroot="/tmp/dnf-candy-test-root",
+        assume_yes=True,
+        stream=output,
+    )
+
+    assert result == 0
+    assert resolved_transaction.description == "dnf-candy install hello"
+    assert "Install hello-0:1-1.x86_64" in output.getvalue()
+    assert "Complete!" in output.getvalue()
