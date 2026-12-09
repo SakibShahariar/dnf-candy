@@ -258,7 +258,8 @@ def test_run_install_handles_mocked_transaction_outcomes(monkeypatch, failure):
     monkeypatch.setitem(sys.modules, "libdnf5.conf", conf_module)
     monkeypatch.setitem(sys.modules, "libdnf5.utils", utils_module)
     monkeypatch.setattr(transaction_module, "import_libdnf5", lambda: libdnf5)
-    monkeypatch.setattr(transaction_module, "_REPO_DIRS", ("/fake/repos",))
+    monkeypatch.setattr(transaction_module, "_TARGET_REPO_DIRS", ("etc/fake/repos",))
+    monkeypatch.setattr(transaction_module, "_HOST_REPO_DIRS", ())
     monkeypatch.setattr(transaction_module.os.path, "isdir", lambda path: True)
     monkeypatch.setattr(transaction_module, "terminal_columns", lambda: 80)
     monkeypatch.setattr(transaction_module, "supports_color", lambda: False)
@@ -298,6 +299,74 @@ def test_run_install_handles_mocked_transaction_outcomes(monkeypatch, failure):
         assert "Complete!" in output.getvalue()
     else:
         assert "Complete!" not in output.getvalue()
+
+
+def test_installroot_repositories_take_precedence_over_host(monkeypatch):
+    from dnf_candy import transaction
+
+    loaded = []
+
+    class RepoSack:
+        def create_repos_from_dir(self, directory):
+            loaded.append(directory)
+
+        def size(self):
+            return len(loaded)
+
+    monkeypatch.setattr(transaction.os.path, "isdir", lambda path: True)
+
+    count = transaction._load_repository_definitions(
+        RepoSack(), "/tmp/target-root"
+    )
+
+    assert count == len(transaction._TARGET_REPO_DIRS)
+    assert loaded == [
+        f"/tmp/target-root/{relative}"
+        for relative in transaction._TARGET_REPO_DIRS
+    ]
+    assert not any(path in transaction._HOST_REPO_DIRS for path in loaded)
+
+
+def test_host_repositories_are_fallback_for_empty_installroot(monkeypatch):
+    from dnf_candy import transaction
+
+    loaded = []
+
+    class RepoSack:
+        def create_repos_from_dir(self, directory):
+            loaded.append(directory)
+
+        def size(self):
+            return len(loaded)
+
+    monkeypatch.setattr(
+        transaction.os.path,
+        "isdir",
+        lambda path: path in transaction._HOST_REPO_DIRS,
+    )
+
+    count = transaction._load_repository_definitions(
+        RepoSack(), "/tmp/empty-root"
+    )
+
+    assert count == len(transaction._HOST_REPO_DIRS)
+    assert loaded == list(transaction._HOST_REPO_DIRS)
+
+
+def test_no_repository_definitions_returns_zero(monkeypatch):
+    from dnf_candy import transaction
+
+    class RepoSack:
+        def create_repos_from_dir(self, directory):
+            raise AssertionError("no repository directories should be loaded")
+
+        def size(self):
+            return 0
+
+    monkeypatch.setattr(transaction.os.path, "isdir", lambda path: False)
+    assert transaction._load_repository_definitions(
+        RepoSack(), "/tmp/empty-root"
+    ) == 0
 
 
 def test_run_install_rejects_bind_mounted_host_root(monkeypatch):
