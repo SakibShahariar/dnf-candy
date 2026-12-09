@@ -93,7 +93,7 @@ class StageIndicator:
         while not self._stop.is_set():
             lane = render_frame(frame, self._width, color=self.color)
             try:
-                self.output.write(f"\\r{self.label} {lane}\\033[K")
+                self.output.write(f"\r{self.label} {lane}\033[K")
                 self.output.flush()
             except Exception:
                 return
@@ -111,7 +111,7 @@ class StageIndicator:
             self._thread.join()
         marker = "✓" if exc_type is None else "✗"
         try:
-            self.output.write(f"\\r{marker} {self.label}\\033[K\\n")
+            self.output.write(f"\r{marker} {self.label}\033[K\\n")
             self.output.flush()
         except Exception:
             pass
