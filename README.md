@@ -48,7 +48,7 @@ Check whether the current Python interpreter can access the DNF5 callback API:
 dnf-candy --check-backend
 ```
 
-This diagnostic is read-only. It does not initialize DNF, load repositories, acquire the package-manager lock, or modify the system. A successful result confirms that the expected interfaces are present; it does not mean install/upgrade transaction integration is enabled.
+This diagnostic is read-only. It does not initialize DNF, load repositories, acquire the package-manager lock, or modify the system. A successful result confirms that the Python interfaces required by candy-mode downloads are present; it does not test repository access or perform a real download. Install, upgrade, and remove commands still use native DNF5.
 
 The animation engine can be previewed independently:
 
@@ -78,7 +78,7 @@ pytest
 
 ## Design principles
 
-1. **Never interfere with package transactions.** DNF5 remains responsible for dependency resolution, downloads, RPM verification, installation, and error handling.
+1. **Never reimplement RPM transactions.** Install, upgrade, and remove remain delegated to native DNF5. Candy-mode download uses libdnf5 only to resolve package specs and download RPM files; it never installs packages.
 2. **Do not parse human-readable output as the source of truth.** Progress integration must use a stable interface where possible.
 3. **Preserve interactivity.** Prompts, confirmations, password handling, signals, exit status, and terminal behavior must remain intact.
 4. **Be a good terminal citizen.** No animation in non-interactive output; restore terminal state on interruption or failure.
