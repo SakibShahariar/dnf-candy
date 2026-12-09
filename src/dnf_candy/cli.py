@@ -33,6 +33,7 @@ or run non-interactively, to get plain dnf5 behavior.
 
 Experimental candy install runs only into an explicit non-default
 installroot, e.g. `dnf-candy --installroot=/tmp/root install hello`.
+Use `--releasever=VERSION` when creating an empty installroot.
 Without --installroot, install/upgrade/remove always use native dnf5.
 """
 
