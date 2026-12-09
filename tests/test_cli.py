@@ -206,12 +206,23 @@ def test_extract_installroot_forms():
 
 
 def test_parse_candy_install_forms():
-    assert _parse_candy_install(["hello"]) == (["hello"], False)
+    assert _parse_candy_install(["hello"]) == (["hello"], False, None)
     assert _parse_candy_install(["-y", "hello", "curl"]) == (
         ["hello", "curl"],
         True,
+        None,
     )
-    assert _parse_candy_install(["hello", "--assumeyes"]) == (["hello"], True)
+    assert _parse_candy_install(["hello", "--assumeyes"]) == (
+        ["hello"], True, None
+    )
+    assert _parse_candy_install(["--releasever=45", "hello"]) == (
+        ["hello"], False, "45"
+    )
+    assert _parse_candy_install(["hello", "--releasever", "rawhide"]) == (
+        ["hello"], False, "rawhide"
+    )
+    assert _parse_candy_install(["--releasever", ""]) is None
+    assert _parse_candy_install(["--releasever=45", "--releasever=46", "hello"]) is None
     assert _parse_candy_install(["--best", "hello"]) is None
     assert _parse_candy_install([]) is None
 
@@ -219,10 +230,13 @@ def test_parse_candy_install_forms():
 def test_main_install_routes_to_candy_with_installroot(monkeypatch):
     seen = {}
 
-    def fake_run_install(specs, *, installroot, assume_yes=False):
+    def fake_run_install(
+        specs, *, installroot, assume_yes=False, releasever=None
+    ):
         seen["specs"] = specs
         seen["installroot"] = installroot
         seen["assume_yes"] = assume_yes
+        seen["releasever"] = releasever
         return 5
 
     def fail_exec(*args):
@@ -238,6 +252,7 @@ def test_main_install_routes_to_candy_with_installroot(monkeypatch):
         "specs": ["hello"],
         "installroot": "/tmp/root",
         "assume_yes": True,
+        "releasever": None,
     }
 
 
