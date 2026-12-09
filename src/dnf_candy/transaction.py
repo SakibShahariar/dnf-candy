@@ -379,8 +379,8 @@ def run_install(
                 print("Operation aborted.", file=output)
                 return 1
 
-        with StageIndicator(output, "Downloading packages", color=color):
-            transaction.download()
+        print("Downloading packages...", file=output)
+        transaction.download()
         if download_tracker.failures:
             return 1
 
@@ -398,6 +398,7 @@ def run_install(
         transaction.set_description(
             "dnf-candy install " + " ".join(specs)
         )
+        print("Installing packages...", file=output)
         result = transaction.run()
         if result != libdnf5_base.Transaction.TransactionRunResult_SUCCESS:
             reason = transaction.transaction_result_to_string(result)
