@@ -78,6 +78,22 @@ def _extract_installroot(argv: Sequence[str]) -> tuple[list[str], str | None]:
     return args, installroot
 
 
+def _extract_releasever(argv: Sequence[str]) -> tuple[list[str], str | None]:
+    """Remove a leading DNF5 --releasever option for candy install setup."""
+    args = list(argv)
+    releasever: str | None = None
+    if args and args[0] == "--releasever":
+        if len(args) >= 2 and args[1]:
+            releasever = args[1]
+            del args[:2]
+    elif args and args[0].startswith("--releasever="):
+        value = args[0].partition("=")[2]
+        if value:
+            releasever = value
+            del args[0]
+    return args, releasever
+
+
 def _print_backend_report() -> int:
     """Print a read-only report about the local DNF5 integration interfaces."""
     report = inspect_backend()
@@ -228,6 +244,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         sys.argv[1:] if argv is None else argv
     )
     args, installroot = _extract_installroot(args)
+    args, releasever = _extract_releasever(args)
     if args and args[0] in {"--no-candy", "--demo"}:
         # Interleaved order, e.g. --installroot DIR --no-candy install ...
         args, more_no_candy, more_demo = _extract_wrapper_options(args)
@@ -235,6 +252,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         demo = demo or more_demo
         args, more_root = _extract_installroot(args)
         installroot = more_root if more_root is not None else installroot
+        args, more_releasever = _extract_releasever(args)
+        releasever = more_releasever if more_releasever is not None else releasever
 
     if demo:
         if args:
@@ -279,13 +298,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         and sys.stderr.isatty()
     ):
         parsed_install = _parse_candy_install(args[1:])
-        if parsed_install is not None:
-            specs, assume_yes, releasever = parsed_install
+        if (
+            parsed_install is not None
+            and not (releasever is not None and parsed_install[2] is not None)
+        ):
+            specs, assume_yes, command_releasever = parsed_install
+            effective_releasever = (
+                releasever if releasever is not None else command_releasever
+            )
             result = run_install(
                 specs,
                 installroot=installroot,
                 assume_yes=assume_yes,
-                releasever=releasever,
+                releasever=effective_releasever,
             )
             if result is not None:
                 return result
@@ -303,8 +328,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     # A stripped --installroot must be reinserted so passthrough targets
     # exactly the root the user asked for.
     passthrough = (
-        [f"--installroot={installroot}"] if installroot else []
-    ) + list(args)
+        ([f"--installroot={installroot}"] if installroot else [])
+        + ([f"--releasever={releasever}"] if releasever else [])
+        + list(args)
+    )
     os.execv(executable, [executable, *passthrough])
     return 0  # Unreachable unless execv is replaced by a test double.
 
