@@ -64,8 +64,11 @@ class ProgressTracker:
     are throttled to whole-percent changes; callbacks fire very often.
     """
 
-    def __init__(self, *, width: int = 40, color: bool = True) -> None:
+    def __init__(
+        self, *, width: int = 40, label_width: int = 16, color: bool = True
+    ) -> None:
         self._width = width
+        self._label_width = max(4, label_width)
         self._color = color
         self._downloads: list[dict[str, object]] = []
         self.failures = 0
@@ -90,7 +93,10 @@ class ProgressTracker:
             return None
         item["percent"] = percent
         lane = render_progress(percent / 100, self._width, color=self._color)
-        return f"\r{lane} {percent:3d}%"
+        description = str(item["description"])
+        if len(description) > self._label_width:
+            description = description[: self._label_width - 1] + "…"
+        return f"\r{description:<{self._label_width}} {lane} {percent:3d}%"
 
     def finish(self, index: int, status: int, msg: str | None) -> str:
         """Return the final line for a download."""
@@ -139,8 +145,14 @@ def run_download(
         return None
     libdnf5_base, libdnf5_repo, libdnf5_rpm = libdnf5.base, libdnf5.repo, libdnf5.rpm
 
-    width = max(12, min(terminal_columns() - 1, 48))
-    tracker = ProgressTracker(width=width, color=supports_color())
+    columns = max(24, terminal_columns())
+    label_width = max(8, min(24, columns // 3))
+    width = max(12, min(columns - label_width - 8, 48))
+    tracker = ProgressTracker(
+        width=width,
+        label_width=label_width,
+        color=supports_color(),
+    )
 
     class CandyCallbacks(libdnf5_repo.DownloadCallbacks):
         def __init__(self) -> None:
