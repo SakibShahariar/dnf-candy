@@ -3,15 +3,70 @@
 from __future__ import annotations
 
 import importlib
+import os
 import shutil
+import sys
 from collections.abc import Callable
 from types import ModuleType
 from typing import Any
 
 
+def _system_site_package_candidates() -> list[str]:
+    """Standard system site-packages locations for this Python version."""
+    version = f"{sys.version_info.major}.{sys.version_info.minor}"
+    return [
+        f"/usr/lib64/python{version}/site-packages",
+        f"/usr/lib/python{version}/site-packages",
+        f"/usr/local/lib64/python{version}/site-packages",
+        f"/usr/local/lib/python{version}/site-packages",
+    ]
+
+
+def import_libdnf5() -> ModuleType | None:
+    """Import libdnf5, probing system site-packages as a fallback.
+
+    Fedora installs the bindings in the system site-packages, which are
+    invisible inside a venv or pipx environment. Returns the top-level
+    ``libdnf5`` module (with ``base``/``repo``/``rpm`` submodules loaded),
+    or ``None`` when the bindings are unavailable.
+    """
+    try:
+        import libdnf5
+        import libdnf5.base  # noqa: F401
+        import libdnf5.repo  # noqa: F401
+        import libdnf5.rpm  # noqa: F401
+
+        return libdnf5
+    except ImportError:
+        pass
+
+    for path in _system_site_package_candidates():
+        if os.path.isdir(os.path.join(path, "libdnf5")) and path not in sys.path:
+            sys.path.append(path)
+
+    try:
+        import libdnf5
+        import libdnf5.base  # noqa: F401
+        import libdnf5.repo  # noqa: F401
+        import libdnf5.rpm  # noqa: F401
+
+        return libdnf5
+    except ImportError:
+        return None
+
+
+def _default_import_module(name: str) -> ModuleType:
+    if name == "libdnf5":
+        module = import_libdnf5()
+        if module is None:
+            raise ImportError("No module named 'libdnf5'")
+        return module
+    return importlib.import_module(name)
+
+
 def inspect_backend(
     *,
-    import_module: Callable[[str], ModuleType] = importlib.import_module,
+    import_module: Callable[[str], ModuleType] | None = None,
     find_executable: Callable[[str], str | None] = shutil.which,
 ) -> dict[str, Any]:
     """Report whether this Python environment can access the DNF5 callback API.
@@ -29,8 +84,9 @@ def inspect_backend(
         "error": None,
     }
 
+    loader = import_module if import_module is not None else _default_import_module
     try:
-        libdnf5 = import_module("libdnf5")
+        libdnf5 = loader("libdnf5")
     except (ImportError, OSError) as error:
         result["error"] = str(error) or error.__class__.__name__
         return result

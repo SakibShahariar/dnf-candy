@@ -10,6 +10,25 @@ from collections.abc import Sequence
 from dnf_candy import __version__
 from dnf_candy.animation import run_demo
 from dnf_candy.backend import inspect_backend
+from dnf_candy.download import run_download
+
+HELP = f"""\
+Usage: dnf-candy [OPTIONS] [DNF5 ARGUMENTS...]
+
+A Pac-Man-inspired terminal frontend for DNF5. All arguments are forwarded
+to dnf5 unchanged, except the dnf-candy options below.
+
+Options:
+  --demo           Play the standalone Pac-Man animation demo
+  --check-backend  Report whether the libdnf5 Python callback API is usable
+  --no-candy       Pure dnf5 passthrough (disable dnf-candy presentation)
+  --version, -V    Print dnf-candy version
+  --help, -h       Print this help
+
+In an interactive terminal, `dnf-candy download <packages...>` (optionally
+with --destdir) shows real download progress from libdnf5. Use --no-candy,
+or run non-interactively, to get plain dnf5 behavior.
+"""
 
 
 def _extract_wrapper_options(argv: Sequence[str]) -> tuple[list[str], bool, bool]:
@@ -43,11 +62,50 @@ def _print_backend_report() -> int:
 
     if report["ready"]:
         print("Backend capability: ready for integration testing")
-        print("Note: package transactions still use the native dnf5 executable.")
+        print(
+            "Note: package transactions still use the native dnf5 executable; "
+            "interactive download may use libdnf5."
+        )
         return 0
 
     print(f"Backend capability: not ready ({report['error'] or 'unknown reason'})")
     return 1
+
+
+def _parse_candy_download(argv: Sequence[str]) -> tuple[list[str], str] | None:
+    """Parse the supported ``download`` form, or return None for passthrough.
+
+    Supported: package specs and ``--destdir DIR`` / ``--destdir=DIR``.
+    Any other option (``--resolve``, ``--url``, ...) means passthrough,
+    since dnf5 handles those better than this frontend currently can.
+    """
+    specs: list[str] = []
+    destdir = "."
+    end_of_options = False
+    index = 0
+    args = list(argv)
+    while index < len(args):
+        arg = args[index]
+        if not end_of_options and arg == "--":
+            end_of_options = True
+        elif not end_of_options and arg == "--destdir":
+            index += 1
+            if index >= len(args):
+                return None
+            destdir = args[index]
+        elif not end_of_options and arg.startswith("--destdir="):
+            destdir = arg.partition("=")[2]
+            if not destdir:
+                return None
+        elif not end_of_options and arg.startswith("-") and arg != "-":
+            return None
+        else:
+            specs.append(arg)
+        index += 1
+
+    if not specs:
+        return None
+    return specs, destdir
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -68,9 +126,21 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 2
         return _print_backend_report()
 
+    if args and args[0] in {"--help", "-h"} and not _no_candy:
+        print(HELP, end="")
+        return 0
+
     if args and args[0] in {"--version", "-V"}:
         print(f"dnf-candy {__version__}")
         return 0
+
+    if not _no_candy and args and args[0] == "download" and sys.stderr.isatty():
+        parsed = _parse_candy_download(args[1:])
+        if parsed is not None:
+            specs, destdir = parsed
+            result = run_download(specs, destdir=destdir)
+            if result is not None:
+                return result
 
     executable = shutil.which("dnf5")
     if executable is None:
