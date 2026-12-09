@@ -262,7 +262,7 @@ def test_main_install_routes_to_candy_with_installroot(monkeypatch):
     monkeypatch.setattr(cli.os, "execv", fail_exec)
     monkeypatch.setattr(sys, "stderr", _FakeTty())
     assert (
-        main(["--installroot=/tmp/root", "--releasever=45", "install", "-y", "hello"]) == 5
+        main(["--releasever=45", "--installroot=/tmp/root", "install", "-y", "hello"]) == 5
     )
     assert seen == {
         "specs": ["hello"],
