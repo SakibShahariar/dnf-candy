@@ -129,7 +129,12 @@ def run_download(
         )
         return 1
 
-    libdnf5 = import_libdnf5()
+    try:
+        libdnf5 = import_libdnf5()
+    except OSError:
+        # Missing or unloadable native libraries should preserve the
+        # transparent native-dnf5 fallback instead of crashing the wrapper.
+        return None
     if libdnf5 is None:
         return None
     libdnf5_base, libdnf5_repo, libdnf5_rpm = libdnf5.base, libdnf5.repo, libdnf5.rpm
