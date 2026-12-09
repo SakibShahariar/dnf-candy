@@ -157,7 +157,7 @@ def inspect_backend(
     )
     result["transaction_ready"] = bool(
         executable
-        and result["bindings"]
+        and result["ready"]
         and result["goal"]
         and result["transaction_callbacks"]
         and result["transaction_callback_owner"]
