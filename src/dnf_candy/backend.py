@@ -86,6 +86,8 @@ def transaction_api_capabilities(libdnf5) -> dict[str, bool]:
     goal = getattr(base, "Goal", None)
     transaction = getattr(base, "Transaction", None)
     callbacks = getattr(rpm, "TransactionCallbacks", None)
+    repo = getattr(libdnf5, "repo", None)
+    download_callbacks = getattr(repo, "DownloadCallbacks", None)
     base_transaction = getattr(base, "transaction", None)
     goal_api = bool(
         callable(goal)
@@ -103,7 +105,17 @@ def transaction_api_capabilities(libdnf5) -> dict[str, bool]:
         callbacks is not None
         and all(callable(getattr(callbacks, name, None)) for name in _TRANSACTION_CALLBACK_METHODS)
     )
+    download_callbacks_api = bool(
+        callable(getattr(download_callbacks, "add_new_download", None))
+        and callable(getattr(download_callbacks, "progress", None))
+        and callable(getattr(download_callbacks, "end", None))
+    )
     return {
+        "base_api": callable(getattr(base, "Base", None)),
+        "download_callbacks_api": download_callbacks_api,
+        "download_callback_owner": callable(
+            getattr(repo, "DownloadCallbacksUniquePtr", None)
+        ),
         "goal": goal_api,
         "transaction_api": transaction_api,
         "transaction_callbacks": callbacks_api,
