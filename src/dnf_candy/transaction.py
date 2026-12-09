@@ -300,8 +300,7 @@ def run_install(
         if releasever:
             variables.set("releasever", releasever)
         base.setup()
-        detected_releasever = variables.get_value("releasever")
-        if not detected_releasever:
+        if not variables.get_value("releasever"):
             print(
                 "dnf-candy: the installroot has no detectable release version; "
                 "specify --releasever=VERSION when creating an empty installroot.",
