@@ -239,6 +239,8 @@ def test_run_install_completes_mocked_transaction(monkeypatch):
     utils_module = ModuleType("libdnf5.utils")
     utils_module.LockAccess_WRITE = 1
     utils_module.LockBlocking_BLOCKING = 2
+    package_module.conf = conf_module
+    package_module.utils = utils_module
     monkeypatch.setitem(sys.modules, "libdnf5", package_module)
     monkeypatch.setitem(sys.modules, "libdnf5.conf", conf_module)
     monkeypatch.setitem(sys.modules, "libdnf5.utils", utils_module)
