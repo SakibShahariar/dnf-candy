@@ -43,22 +43,6 @@ def _is_host_root(installroot: str) -> bool:
         return False
 
 
-def _detect_releasever(installroot: str) -> str | None:
-    """Best-effort releasever from the target root's os-release, else the host's."""
-    for root in (installroot, "/"):
-        path = os.path.join(root, "etc/os-release")
-        try:
-            with open(path, encoding="utf-8", errors="replace") as handle:
-                for line in handle:
-                    if line.startswith("VERSION_ID="):
-                        value = line.partition("=")[2].strip().strip('"')
-                        if value:
-                            return value.split(".")[0]
-        except OSError:
-            continue
-    return None
-
-
 class TransactionTracker:
     """Turn libdnf5 transaction callbacks into pacman progress lines.
 
@@ -155,6 +139,7 @@ def run_install(
     *,
     installroot: str,
     assume_yes: bool = False,
+    releasever: str | None = None,
     stream: TextIO | None = None,
     input_stream: TextIO | None = None,
 ) -> int | None:
@@ -298,10 +283,18 @@ def run_install(
         priority = libdnf5.conf.Option.Priority_COMMANDLINE
         config.get_installroot_option().set(priority, installroot)
         base.load_config()
-        releasever = _detect_releasever(installroot)
+        variables = base.get_vars()
         if releasever:
-            base.get_vars().set("releasever", releasever)
+            variables.set("releasever", releasever)
         base.setup()
+        detected_releasever = variables.get_value("releasever")
+        if not detected_releasever:
+            print(
+                "dnf-candy: the installroot has no detectable release version; "
+                "specify --releasever=VERSION when creating an empty installroot.",
+                file=output,
+            )
+            return 1
         if not _acquire_system_repo_lock(base, libdnf5.utils):
             print(
                 "dnf-candy: could not acquire the installroot RPM database lock.",
