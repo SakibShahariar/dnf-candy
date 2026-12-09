@@ -29,7 +29,7 @@ def test_tracker_throttles_updates_to_percent_changes():
     assert tracker.update(index, 1000, 100) is not None
     assert tracker.update(index, 1000, 105) is None  # still 10%
     line = tracker.update(index, 1000, 500)
-    assert line is not None and "50%" in line
+    assert line is not None and "50%" in line and "hello" in line
 
 
 def test_tracker_ignores_unknown_downloads():
