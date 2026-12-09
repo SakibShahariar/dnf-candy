@@ -115,6 +115,10 @@ def _print_backend_report() -> int:
         "Transaction callback API: "
         f"{'available' if report.get('transaction_callbacks') else 'unavailable'}"
     )
+    print(
+        "Transaction callback ownership: "
+        f"{'available' if report.get('transaction_callback_owner') else 'unavailable'}"
+    )
 
     if report["ready"]:
         print("Backend capability: ready for candy-mode downloads")
@@ -122,6 +126,10 @@ def _print_backend_report() -> int:
             print(
                 "Transaction capability: ready for candy-mode install "
                 "into an explicit --installroot"
+            )
+        else:
+            print(
+                "Transaction capability: unavailable for explicit-installroot install"
             )
         print(
             "Note: host-root install/upgrade/remove use native dnf5; only the "
