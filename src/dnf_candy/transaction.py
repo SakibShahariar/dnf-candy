@@ -1,0 +1,377 @@
+"""libdnf5-backed ``install`` into an explicit installroot, with pacman progress.
+
+Safety gate: this path runs only when the caller supplies a non-default
+``--installroot``. Host-system transactions always stay on the native
+``dnf5`` passthrough path while this frontend matures. ``run_install``
+returns ``None`` when libdnf5 is unavailable or output is not a terminal,
+so the caller can fall back to plain ``dnf5``.
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+from typing import TextIO
+
+from dnf_candy.animation import render_progress, supports_color, terminal_columns
+from dnf_candy.backend import import_libdnf5
+from dnf_candy.download import ProgressTracker, _human_size, make_download_callbacks
+
+_CLEAR_EOL = "\033[K"
+
+# Repository definition directories in order of preference. When an
+# installroot is set, libdnf5 resolves its default reposdir inside the
+# (usually empty) target root, so host repo definitions are loaded
+# explicitly instead.
+_REPO_DIRS = ("/usr/share/dnf5/repos.d", "/etc/yum.repos.d", "/etc/dnf/repos.d")
+
+
+def _short(text: str, width: int) -> str:
+    if len(text) > width:
+        return text[: width - 1] + "…"
+    return text
+
+
+def _detect_releasever(installroot: str) -> str | None:
+    """Best-effort releasever from the target root's os-release, else the host's."""
+    for root in (installroot, "/"):
+        path = os.path.join(root, "etc/os-release")
+        try:
+            with open(path, encoding="utf-8", errors="replace") as handle:
+                for line in handle:
+                    if line.startswith("VERSION_ID="):
+                        value = line.partition("=")[2].strip().strip('"')
+                        if value:
+                            return value.split(".")[0]
+        except OSError:
+            continue
+    return None
+
+
+class TransactionTracker:
+    """Turn libdnf5 transaction callbacks into pacman progress lines.
+
+    Pure (no libdnf5 import) so it can be unit tested anywhere.
+    """
+
+    def __init__(
+        self, *, width: int = 40, label_width: int = 16, color: bool = True
+    ) -> None:
+        self._width = width
+        self._label_width = max(4, label_width)
+        self._color = color
+        self._last_percent = -1
+        self.failures = 0
+
+    def _progress_line(self, label: str, fraction: float) -> str | None:
+        percent = min(100, max(0, int(fraction * 100)))
+        if percent <= self._last_percent:
+            return None
+        self._last_percent = percent
+        lane = render_progress(fraction, self._width, color=self._color)
+        return f"\r{_short(label, self._label_width):<{self._label_width}} {lane} {percent:3d}%"
+
+    def verify_start(self, total: int) -> str:
+        self._last_percent = -1
+        return "Verifying packages...\n"
+
+    def verify_progress(self, amount: int, total: int) -> str | None:
+        if total <= 0:
+            return None
+        return self._progress_line("Verifying", amount / total)
+
+    def transaction_start(self, total: int) -> str:
+        self._last_percent = -1
+        return "Preparing transaction...\n"
+
+    def transaction_progress(self, amount: int, total: int) -> str | None:
+        if total <= 0:
+            return None
+        return self._progress_line("Preparing", amount / total)
+
+    def element_start(
+        self, action: str, description: str, amount: int, total: int
+    ) -> str:
+        self._last_percent = -1
+        return f"[{amount + 1}/{total}] {action} {description}\n"
+
+    def element_progress(
+        self, description: str, amount: int, total: int
+    ) -> str | None:
+        if total <= 0:
+            return None
+        return self._progress_line(_short(description, self._label_width), amount / total)
+
+    def element_stop(self, description: str) -> str:
+        lane = render_progress(1.0, self._width, color=self._color)
+        return f"\r{lane} 100% done: {description}{_CLEAR_EOL}\n"
+
+    def script_error(
+        self, description: str, script_type: str, return_code: int
+    ) -> str:
+        self.failures += 1
+        return (
+            f"\rScriptlet error ({script_type}, rc={return_code}) "
+            f"for {description}{_CLEAR_EOL}\n"
+        )
+
+    def unpack_error(self, description: str) -> str:
+        self.failures += 1
+        return f"\rUnpack error: {description}{_CLEAR_EOL}\n"
+
+    def cpio_error(self, description: str) -> str:
+        self.failures += 1
+        return f"\rCpio error: {description}{_CLEAR_EOL}\n"
+
+
+def run_install(
+    specs: list[str],
+    *,
+    installroot: str,
+    assume_yes: bool = False,
+    stream: TextIO | None = None,
+    input_stream: TextIO | None = None,
+) -> int | None:
+    """Install ``specs`` into ``installroot`` via libdnf5 with pacman progress.
+
+    Returns an exit code, or ``None`` to signal "fall back to dnf5".
+    """
+    output = stream if stream is not None else sys.stderr
+    if not installroot or installroot == "/":
+        return None
+    if not getattr(output, "isatty", lambda: False)():
+        return None
+
+    try:
+        libdnf5 = import_libdnf5()
+    except OSError:
+        return None
+    if libdnf5 is None:
+        return None
+    libdnf5_base = libdnf5.base
+    libdnf5_repo = libdnf5.repo
+    libdnf5_rpm = libdnf5.rpm
+
+    import libdnf5.conf
+    import libdnf5.utils
+
+    columns = max(24, terminal_columns())
+    label_width = max(8, min(24, columns // 3))
+    width = max(12, min(columns - label_width - 8, 48))
+    color = supports_color()
+    tracker = TransactionTracker(width=width, label_width=label_width, color=color)
+    download_tracker = ProgressTracker(
+        width=width, label_width=label_width, color=color
+    )
+
+    def action_string(item) -> str:
+        try:
+            return libdnf5_base.transaction.transaction_item_action_to_string(
+                item.get_action()
+            )
+        except Exception:
+            return "Processing"
+
+    class CandyTransactionCallbacks(libdnf5_rpm.TransactionCallbacks):
+        """Transaction callbacks. Bodies must never raise across SWIG."""
+
+        def _emit(self, text) -> None:
+            if text:
+                try:
+                    output.write(text)
+                    output.flush()
+                except Exception:
+                    pass
+
+        def _run(self, fn) -> None:
+            try:
+                self._emit(fn())
+            except Exception:
+                pass
+
+        @staticmethod
+        def _nevra(item) -> str:
+            try:
+                return item.get_package().get_nevra()
+            except Exception:
+                return "package"
+
+        def _confirm_text(self, item, nevra) -> str:
+            try:
+                return libdnf5_rpm.to_full_nevra_string(nevra)
+            except Exception:
+                return self._nevra(item) if item is not None else "package"
+
+        # Verification phase
+        def verify_start(self, total):
+            self._run(lambda: tracker.verify_start(total))
+
+        def verify_progress(self, amount, total):
+            self._run(lambda: tracker.verify_progress(amount, total))
+
+        # Preparation phase
+        def transaction_start(self, total):
+            self._run(lambda: tracker.transaction_start(total))
+
+        def transaction_progress(self, amount, total):
+            self._run(lambda: tracker.transaction_progress(amount, total))
+
+        # Install/remove elements
+        def elem_progress(self, item, amount, total):
+            self._run(
+                lambda: tracker.element_start(
+                    action_string(item), self._nevra(item), amount, total
+                )
+            )
+
+        def install_progress(self, item, amount, total):
+            self._run(
+                lambda: tracker.element_progress(self._nevra(item), amount, total)
+            )
+
+        def install_stop(self, item, amount, total):
+            self._run(lambda: tracker.element_stop(self._nevra(item)))
+
+        def uninstall_progress(self, item, amount, total):
+            self._run(
+                lambda: tracker.element_progress(self._nevra(item), amount, total)
+            )
+
+        def uninstall_stop(self, item, amount, total):
+            self._run(lambda: tracker.element_stop(self._nevra(item)))
+
+        # Errors
+        def script_error(self, item, nevra, script_type, return_code):
+            def render() -> str:
+                try:
+                    label = libdnf5_rpm.TransactionCallbacks.script_type_to_string(
+                        script_type
+                    )
+                except Exception:
+                    label = "scriptlet"
+                return tracker.script_error(
+                    self._confirm_text(item, nevra), label, return_code
+                )
+
+            self._run(render)
+
+        def unpack_error(self, item):
+            self._run(lambda: tracker.unpack_error(self._nevra(item)))
+
+        def cpio_error(self, item):
+            self._run(lambda: tracker.cpio_error(self._nevra(item)))
+
+    try:
+        base = libdnf5_base.Base()
+        config = base.get_config()
+        priority = libdnf5.conf.Option.Priority_COMMANDLINE
+        config.get_installroot_option().set(priority, installroot)
+        base.load_config()
+        releasever = _detect_releasever(installroot)
+        if releasever:
+            base.get_vars().set("releasever", releasever)
+        base.setup()
+        base.lock_system_repo(
+            libdnf5.utils.LockAccess_WRITE, libdnf5.utils.LockBlocking_BLOCKING
+        )
+
+        repo_sack = base.get_repo_sack()
+        for directory in _REPO_DIRS:
+            if os.path.isdir(directory):
+                repo_sack.create_repos_from_dir(directory)
+        if repo_sack.size() == 0:
+            print(
+                "dnf-candy: no repository definitions found on this system.",
+                file=output,
+            )
+            return 1
+        repo_sack.load_repos()
+
+        # Keep a Python reference for the whole run: transferring the
+        # object into the UniquePtr alone does not prevent GC from
+        # collecting the Python wrapper, which crashes SWIG directors
+        # on the first callback.
+        download_callbacks = make_download_callbacks(
+            libdnf5_repo, download_tracker, output
+        )
+        base.set_download_callbacks(
+            libdnf5_repo.DownloadCallbacksUniquePtr(download_callbacks)
+        )
+
+        goal = libdnf5_base.Goal(base)
+        for spec in specs:
+            goal.add_rpm_install(spec)
+        transaction = goal.resolve()
+        if transaction.get_problems() != libdnf5_base.GoalProblem_NO_PROBLEM:
+            for line in transaction.get_resolve_logs_as_strings():
+                print(line, file=output)
+            return 1
+
+        packages = list(transaction.get_transaction_packages())
+        if not packages:
+            print("Nothing to do.", file=output)
+            return 0
+
+        total_size = 0.0
+        for tspkg in packages:
+            package = tspkg.get_package()
+            try:
+                total_size += float(package.get_download_size())
+            except Exception:
+                pass
+            print(
+                f"  {action_string(tspkg)} {package.get_nevra()}",
+                file=output,
+            )
+        print(
+            f"Transaction: {len(packages)} package(s), "
+            f"download size {_human_size(total_size)}",
+            file=output,
+        )
+
+        if not assume_yes:
+            source = input_stream if input_stream is not None else sys.stdin
+            output.write("Is this ok [y/N]: ")
+            output.flush()
+            answer = source.readline() if hasattr(source, "readline") else ""
+            if answer.strip().lower() not in {"y", "yes"}:
+                print("Operation aborted.", file=output)
+                return 1
+
+        transaction.download()
+        if download_tracker.failures:
+            return 1
+
+        if not transaction.check_gpg_signatures():
+            for problem in transaction.get_gpg_signature_problems():
+                print(f"dnf-candy: GPG problem: {problem}", file=output)
+            return 1
+
+        callbacks = CandyTransactionCallbacks()
+        transaction.set_callbacks(
+            libdnf5_rpm.TransactionCallbacksUniquePtr(callbacks)
+        )
+        transaction.set_description(
+            "dnf-candy install " + " ".join(specs)
+        )
+        result = transaction.run()
+        if result != libdnf5_base.Transaction.TransactionRunResult_SUCCESS:
+            reason = transaction.transaction_result_to_string(result)
+            print(
+                f"dnf-candy: transaction failed: {reason}",
+                file=output,
+            )
+            for message in transaction.get_rpm_messages():
+                print(message, file=output)
+            return 1
+
+        print("Complete!", file=output)
+        return 1 if tracker.failures else 0
+    except KeyboardInterrupt:
+        output.write(f"\r{_CLEAR_EOL}\r")
+        output.flush()
+        return 130
+    except Exception as exc:  # libdnf5 raises its own error types
+        output.write(f"\r{_CLEAR_EOL}")
+        print(f"dnf-candy: transaction failed: {exc}", file=output)
+        return 1

@@ -114,6 +114,55 @@ class ProgressTracker:
         return f"\r{description}: download failed{suffix}{_CLEAR_EOL}\n"
 
 
+def make_download_callbacks(libdnf5_repo, tracker: ProgressTracker, output: TextIO):
+    """Create libdnf5 download callbacks that render through ``tracker``.
+
+    Callback bodies must never raise: exceptions escaping a SWIG director
+    can abort the host process, so rendering failures are swallowed.
+    """
+
+    class CandyCallbacks(libdnf5_repo.DownloadCallbacks):
+        def __init__(self) -> None:
+            super().__init__()
+
+        def add_new_download(self, user_data, description, total_to_download):
+            try:
+                index, line = tracker.start(description, total_to_download)
+                output.write(line + "\n")
+                output.flush()
+                return index
+            except Exception:
+                return 0
+
+        def progress(self, user_cb_data, total_to_download, downloaded):
+            try:
+                line = tracker.update(user_cb_data, total_to_download, downloaded)
+                if line is not None:
+                    output.write(line)
+                    output.flush()
+            except Exception:
+                pass
+            return 0
+
+        def end(self, user_cb_data, status, msg):
+            try:
+                output.write(tracker.finish(user_cb_data, status, msg))
+                output.flush()
+            except Exception:
+                pass
+            return 0
+
+        def mirror_failure(self, user_cb_data, msg, url, *args):
+            try:
+                output.write(f"\rMirror failed: {url}{_CLEAR_EOL}\n")
+                output.flush()
+            except Exception:
+                pass
+            return 0
+
+    return CandyCallbacks()
+
+
 def run_download(
     specs: list[str],
     *,
@@ -154,36 +203,9 @@ def run_download(
         color=supports_color(),
     )
 
-    class CandyCallbacks(libdnf5_repo.DownloadCallbacks):
-        def __init__(self) -> None:
-            super().__init__()
-
-        def add_new_download(self, user_data, description, total_to_download):
-            index, line = tracker.start(description, total_to_download)
-            output.write(line + "\n")
-            output.flush()
-            return index
-
-        def progress(self, user_cb_data, total_to_download, downloaded):
-            line = tracker.update(user_cb_data, total_to_download, downloaded)
-            if line is not None:
-                output.write(line)
-                output.flush()
-            return 0
-
-        def end(self, user_cb_data, status, msg):
-            output.write(tracker.finish(user_cb_data, status, msg))
-            output.flush()
-            return 0
-
-        def mirror_failure(self, user_cb_data, msg, url, *args):
-            output.write(f"\rMirror failed: {url}{_CLEAR_EOL}\n")
-            output.flush()
-            return 0
-
     try:
         base = libdnf5_base.Base()
-        callbacks = CandyCallbacks()
+        callbacks = make_download_callbacks(libdnf5_repo, tracker, output)
         base.set_download_callbacks(libdnf5_repo.DownloadCallbacksUniquePtr(callbacks))
         base.load_config()
         base.setup()

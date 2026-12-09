@@ -4,7 +4,13 @@ import io
 import sys
 
 from dnf_candy import cli
-from dnf_candy.cli import _extract_wrapper_options, _parse_candy_download, main
+from dnf_candy.cli import (
+    _extract_installroot,
+    _extract_wrapper_options,
+    _parse_candy_download,
+    _parse_candy_install,
+    main,
+)
 
 
 def test_no_wrapper_options():
@@ -168,3 +174,102 @@ def test_main_download_falls_back_when_candy_unavailable(monkeypatch):
     monkeypatch.setattr(sys, "stderr", _FakeTty())
     assert main(["download", "hello"]) == 0
     assert calls == [("/usr/bin/dnf5", ["/usr/bin/dnf5", "download", "hello"])]
+
+
+def test_extract_installroot_forms():
+    assert _extract_installroot(["--installroot", "/tmp/r", "install", "hello"]) == (
+        ["install", "hello"],
+        "/tmp/r",
+    )
+    assert _extract_installroot(["--installroot=/tmp/r", "list"]) == (
+        ["list"],
+        "/tmp/r",
+    )
+    # Malformed or non-leading forms stay put for dnf5 to handle/report.
+    assert _extract_installroot(["--installroot"]) == (["--installroot"], None)
+    assert _extract_installroot(["--installroot=", "list"]) == (
+        ["--installroot=", "list"],
+        None,
+    )
+    assert _extract_installroot(["install", "--installroot", "/tmp/r"]) == (
+        ["install", "--installroot", "/tmp/r"],
+        None,
+    )
+
+
+def test_parse_candy_install_forms():
+    assert _parse_candy_install(["hello"]) == (["hello"], False)
+    assert _parse_candy_install(["-y", "hello", "curl"]) == (
+        ["hello", "curl"],
+        True,
+    )
+    assert _parse_candy_install(["hello", "--assumeyes"]) == (["hello"], True)
+    assert _parse_candy_install(["--best", "hello"]) is None
+    assert _parse_candy_install([]) is None
+
+
+def test_main_install_routes_to_candy_with_installroot(monkeypatch):
+    seen = {}
+
+    def fake_run_install(specs, *, installroot, assume_yes=False):
+        seen["specs"] = specs
+        seen["installroot"] = installroot
+        seen["assume_yes"] = assume_yes
+        return 5
+
+    def fail_exec(*args):
+        raise AssertionError("must not exec dnf5 in candy install mode")
+
+    monkeypatch.setattr(cli, "run_install", fake_run_install)
+    monkeypatch.setattr(cli.os, "execv", fail_exec)
+    monkeypatch.setattr(sys, "stderr", _FakeTty())
+    assert (
+        main(["--installroot=/tmp/root", "install", "-y", "hello"]) == 5
+    )
+    assert seen == {
+        "specs": ["hello"],
+        "installroot": "/tmp/root",
+        "assume_yes": True,
+    }
+
+
+def test_main_install_without_installroot_passes_through(monkeypatch):
+    calls = []
+    _fake_exec(monkeypatch, calls)
+
+    def fail_install(*args, **kwargs):
+        raise AssertionError("candy install requires an explicit installroot")
+
+    monkeypatch.setattr(cli, "run_install", fail_install)
+    monkeypatch.setattr(sys, "stderr", _FakeTty())
+    assert main(["install", "hello"]) == 0
+    assert calls == [("/usr/bin/dnf5", ["/usr/bin/dnf5", "install", "hello"])]
+
+
+def test_main_passthrough_reinserts_installroot(monkeypatch):
+    calls = []
+    _fake_exec(monkeypatch, calls)
+    # Non-TTY stderr (default StringIO) forces the dnf5 passthrough path.
+    monkeypatch.setattr(sys, "stderr", io.StringIO())
+    assert main(["--installroot", "/tmp/root", "list", "hello"]) == 0
+    assert calls == [
+        (
+            "/usr/bin/dnf5",
+            ["/usr/bin/dnf5", "--installroot=/tmp/root", "list", "hello"],
+        )
+    ]
+
+
+def test_main_no_candy_installroot_passthrough(monkeypatch):
+    calls = []
+    _fake_exec(monkeypatch, calls)
+    monkeypatch.setattr(sys, "stderr", _FakeTty())
+    assert (
+        main(["--no-candy", "--installroot=/tmp/root", "install", "hello"]) == 0
+    )
+    assert calls == [
+        (
+            "/usr/bin/dnf5",
+            ["/usr/bin/dnf5", "--installroot=/tmp/root", "install", "hello"],
+        )
+    ]

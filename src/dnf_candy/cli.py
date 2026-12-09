@@ -11,6 +11,7 @@ from dnf_candy import __version__
 from dnf_candy.animation import run_demo
 from dnf_candy.backend import inspect_backend
 from dnf_candy.download import run_download
+from dnf_candy.transaction import run_install
 
 HELP = f"""\
 Usage: dnf-candy [OPTIONS] [DNF5 ARGUMENTS...]
@@ -21,6 +22,7 @@ to dnf5 unchanged, except the dnf-candy options below.
 Options:
   --demo           Play the standalone Pac-Man animation demo
   --check-backend  Report whether the libdnf5 Python callback API is usable
+  --installroot=DIR  Target root for candy-mode install (experimental)
   --no-candy       Pure dnf5 passthrough (disable dnf-candy presentation)
   --version, -V    Print dnf-candy version
   --help, -h       Print this help
@@ -28,6 +30,10 @@ Options:
 In an interactive terminal, `dnf-candy download <packages...>` (optionally
 with --destdir) shows real download progress from libdnf5. Use --no-candy,
 or run non-interactively, to get plain dnf5 behavior.
+
+Experimental candy install runs only into an explicit non-default
+installroot, e.g. `dnf-candy --installroot=/tmp/root install hello`.
+Without --installroot, install/upgrade/remove always use native dnf5.
 """
 
 
@@ -43,6 +49,32 @@ def _extract_wrapper_options(argv: Sequence[str]) -> tuple[list[str], bool, bool
         demo = demo or option == "--demo"
 
     return args, no_candy, demo
+
+
+def _extract_installroot(argv: Sequence[str]) -> tuple[list[str], str | None]:
+    """Remove leading ``--installroot`` options (dnf5 global-option position).
+
+    Malformed forms (missing/empty value) are left in place so dnf5 itself
+    reports the error on the passthrough path. Callers must reinsert a
+    stripped installroot when forwarding arguments to dnf5.
+    """
+    args = list(argv)
+    installroot: str | None = None
+    while args and (
+        args[0] == "--installroot" or args[0].startswith("--installroot=")
+    ):
+        if args[0] == "--installroot":
+            if len(args) < 2 or not args[1]:
+                break
+            installroot = args[1]
+            del args[:2]
+        else:
+            value = args[0].partition("=")[2]
+            if not value:
+                break
+            installroot = value
+            del args[0]
+    return args, installroot
 
 
 def _print_backend_report() -> int:
@@ -75,9 +107,22 @@ def _print_backend_report() -> int:
         "NEVRA parser: "
         f"{'available' if report['nevra_parser'] else 'unavailable'}"
     )
+    print(
+        "Goal API: "
+        f"{'available' if report.get('goal') else 'unavailable'}"
+    )
+    print(
+        "Transaction callback API: "
+        f"{'available' if report.get('transaction_callbacks') else 'unavailable'}"
+    )
 
     if report["ready"]:
         print("Backend capability: ready for candy-mode downloads")
+        if report.get("transaction_ready"):
+            print(
+                "Transaction capability: ready for candy-mode install "
+                "into an explicit --installroot"
+            )
         print(
             "Note: install/upgrade/remove transactions still use the native dnf5 executable."
         )
@@ -123,11 +168,43 @@ def _parse_candy_download(argv: Sequence[str]) -> tuple[list[str], str] | None:
     return specs, destdir
 
 
+def _parse_candy_install(argv: Sequence[str]) -> tuple[list[str], bool] | None:
+    """Parse the supported ``install`` form, or return None for passthrough.
+
+    Supported: package specs plus ``-y``/``--assumeyes``. Any other option
+    means passthrough to native dnf5.
+    """
+    specs: list[str] = []
+    assume_yes = False
+    end_of_options = False
+    for arg in argv:
+        if not end_of_options and arg == "--":
+            end_of_options = True
+        elif not end_of_options and arg in {"-y", "--assumeyes"}:
+            assume_yes = True
+        elif not end_of_options and arg.startswith("-") and arg != "-":
+            return None
+        else:
+            specs.append(arg)
+
+    if not specs:
+        return None
+    return specs, assume_yes
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run a local dnf-candy command or forward arguments to DNF5."""
     args, _no_candy, demo = _extract_wrapper_options(
         sys.argv[1:] if argv is None else argv
     )
+    args, installroot = _extract_installroot(args)
+    if args and args[0] in {"--no-candy", "--demo"}:
+        # Interleaved order, e.g. --installroot DIR --no-candy install ...
+        args, more_no_candy, more_demo = _extract_wrapper_options(args)
+        _no_candy = _no_candy or more_no_candy
+        demo = demo or more_demo
+        args, more_root = _extract_installroot(args)
+        installroot = more_root if more_root is not None else installroot
 
     if demo:
         if args:
@@ -149,11 +226,34 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"dnf-candy {__version__}")
         return 0
 
-    if not _no_candy and args and args[0] == "download" and sys.stderr.isatty():
+    if (
+        not _no_candy
+        and not installroot
+        and args
+        and args[0] == "download"
+        and sys.stderr.isatty()
+    ):
         parsed = _parse_candy_download(args[1:])
         if parsed is not None:
             specs, destdir = parsed
             result = run_download(specs, destdir=destdir)
+            if result is not None:
+                return result
+
+    if (
+        not _no_candy
+        and installroot
+        and installroot != "/"
+        and args
+        and args[0] == "install"
+        and sys.stderr.isatty()
+    ):
+        parsed_install = _parse_candy_install(args[1:])
+        if parsed_install is not None:
+            specs, assume_yes = parsed_install
+            result = run_install(
+                specs, installroot=installroot, assume_yes=assume_yes
+            )
             if result is not None:
                 return result
 
@@ -167,7 +267,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     # Replace this process instead of capturing output. This preserves DNF5's
     # stdin/stdout/stderr, terminal prompts, signals, and exit status.
-    os.execv(executable, [executable, *args])
+    # A stripped --installroot must be reinserted so passthrough targets
+    # exactly the root the user asked for.
+    passthrough = (
+        [f"--installroot={installroot}"] if installroot else []
+    ) + list(args)
+    os.execv(executable, [executable, *passthrough])
     return 0  # Unreachable unless execv is replaced by a test double.
 
 

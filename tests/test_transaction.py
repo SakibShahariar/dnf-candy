@@ -1,0 +1,46 @@
+"""Tests for dnf-candy's libdnf5 transaction progress handling."""
+
+import io
+
+from dnf_candy.transaction import TransactionTracker, run_install
+
+
+def test_verify_and_prepare_lines():
+    tracker = TransactionTracker(width=20, label_width=10, color=False)
+    assert "Verifying" in tracker.verify_start(3)
+    line = tracker.verify_progress(1, 3)
+    assert line is not None and "33%" in line
+    assert tracker.verify_progress(1, 3) is None  # throttled, same percent
+    assert "Preparing" in tracker.transaction_start(3)
+
+
+def test_element_lifecycle_lines():
+    tracker = TransactionTracker(width=20, label_width=10, color=False)
+    start = tracker.element_start("Install", "hello-0:1-1.x86_64", 0, 2)
+    assert start == "[1/2] Install hello-0:1-1.x86_64\n"
+    progress = tracker.element_progress("hello-0:1-1.x86_64", 50, 100)
+    assert progress is not None and "50%" in progress and "hello-0:1…" in progress
+    done = tracker.element_stop("hello-0:1-1.x86_64")
+    assert "100% done: hello-0:1-1.x86_64" in done
+
+
+def test_errors_are_recorded():
+    tracker = TransactionTracker(width=20, color=False)
+    assert tracker.failures == 0
+    assert "Scriptlet error" in tracker.script_error("hello", "%post", 1)
+    assert "Unpack error" in tracker.unpack_error("hello")
+    assert "Cpio error" in tracker.cpio_error("hello")
+    assert tracker.failures == 3
+
+
+def test_run_install_never_targets_host_root():
+    stream = io.StringIO()
+    assert run_install(["hello"], installroot="/", stream=stream) is None
+    assert run_install(["hello"], installroot="", stream=stream) is None
+
+
+def test_run_install_falls_back_when_not_a_terminal():
+    stream = io.StringIO()  # never a tty
+    assert (
+        run_install(["hello"], installroot="/tmp/root", stream=stream) is None
+    )
