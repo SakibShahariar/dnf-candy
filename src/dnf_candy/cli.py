@@ -59,12 +59,27 @@ def _print_backend_report() -> int:
         "Callback ownership wrapper: "
         f"{'available' if report['callback_owner'] else 'unavailable'}"
     )
+    print(
+        "Package downloader: "
+        f"{'available' if report['package_downloader'] else 'unavailable'}"
+    )
+    print(
+        "Package query API: "
+        f"{'available' if report['package_query'] else 'unavailable'}"
+    )
+    print(
+        "Package spec settings: "
+        f"{'available' if report['resolve_spec_settings'] else 'unavailable'}"
+    )
+    print(
+        "NEVRA parser: "
+        f"{'available' if report['nevra_parser'] else 'unavailable'}"
+    )
 
     if report["ready"]:
-        print("Backend capability: ready for integration testing")
+        print("Backend capability: ready for candy-mode downloads")
         print(
-            "Note: package transactions still use the native dnf5 executable; "
-            "interactive download may use libdnf5."
+            "Note: install/upgrade/remove transactions still use the native dnf5 executable."
         )
         return 0
 
