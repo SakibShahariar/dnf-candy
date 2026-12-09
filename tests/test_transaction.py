@@ -1,8 +1,13 @@
 """Tests for dnf-candy's libdnf5 transaction progress handling."""
 
 import io
+from types import SimpleNamespace
 
-from dnf_candy.transaction import TransactionTracker, run_install
+from dnf_candy.transaction import (
+    TransactionTracker,
+    _supports_transaction_backend,
+    run_install,
+)
 
 
 def test_verify_and_prepare_lines():
@@ -62,3 +67,36 @@ def test_run_install_rejects_paths_resolving_to_host_root(monkeypatch):
 
     monkeypatch.setattr(transaction, "import_libdnf5", fail_import)
     assert run_install(["hello"], installroot="/tmp/..", stream=_Tty()) is None
+
+
+
+def test_transaction_backend_requires_complete_callback_api():
+    incomplete = SimpleNamespace(
+        base=SimpleNamespace(Base=object, Goal=object),
+        repo=SimpleNamespace(
+            DownloadCallbacks=object,
+            DownloadCallbacksUniquePtr=object,
+        ),
+        rpm=SimpleNamespace(
+            TransactionCallbacks=object,
+            TransactionCallbacksUniquePtr=object,
+        ),
+    )
+    assert _supports_transaction_backend(incomplete) is False
+
+
+def test_run_install_falls_back_before_setup_for_incomplete_bindings(monkeypatch):
+    from dnf_candy import transaction
+
+    incomplete = SimpleNamespace(
+        base=SimpleNamespace(),
+        repo=SimpleNamespace(),
+        rpm=SimpleNamespace(),
+    )
+    monkeypatch.setattr(transaction, "import_libdnf5", lambda: incomplete)
+
+    def fail_setup(*args, **kwargs):
+        raise AssertionError("must fall back before creating a libdnf5 Base")
+
+    incomplete.base.Base = fail_setup
+    assert run_install(["hello"], installroot="/tmp/candy-root", stream=_Tty()) is None
