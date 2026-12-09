@@ -90,7 +90,7 @@ def _parse_candy_download(argv: Sequence[str]) -> tuple[list[str], str] | None:
             end_of_options = True
         elif not end_of_options and arg == "--destdir":
             index += 1
-            if index >= len(args):
+            if index >= len(args) or not args[index]:
                 return None
             destdir = args[index]
         elif not end_of_options and arg.startswith("--destdir="):
