@@ -1,4 +1,4 @@
-"""Capability checks for the optional libdnf5 Python backend."""
+"""Capability checks for the optional libdnf5 download backend."""
 
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ def inspect_backend(
     import_module: Callable[[str], ModuleType] | None = None,
     find_executable: Callable[[str], str | None] = shutil.which,
 ) -> dict[str, Any]:
-    """Report whether this Python environment can access the DNF5 callback API.
+    """Report whether this Python environment can run candy-mode downloads.
 
     This is deliberately a read-only probe: it does not initialize libdnf5,
     load repositories, acquire the package-manager lock, or modify the system.
@@ -80,6 +80,10 @@ def inspect_backend(
         "bindings": False,
         "download_callbacks": False,
         "callback_owner": False,
+        "package_downloader": False,
+        "package_query": False,
+        "resolve_spec_settings": False,
+        "nevra_parser": False,
         "ready": False,
         "error": None,
     }
@@ -94,6 +98,7 @@ def inspect_backend(
     result["bindings"] = True
     repo = getattr(libdnf5, "repo", None)
     base = getattr(libdnf5, "base", None)
+    rpm = getattr(libdnf5, "rpm", None)
 
     callbacks = getattr(repo, "DownloadCallbacks", None)
     callback_owner = getattr(repo, "DownloadCallbacksUniquePtr", None)
@@ -103,13 +108,27 @@ def inspect_backend(
         and callable(getattr(callbacks, "progress", None))
         and callable(getattr(callbacks, "end", None))
     )
-    result["callback_owner"] = callback_owner is not None
+    result["callback_owner"] = callable(callback_owner)
+    result["package_downloader"] = callable(
+        getattr(repo, "PackageDownloader", None)
+    )
+    result["package_query"] = callable(getattr(rpm, "PackageQuery", None))
+    result["resolve_spec_settings"] = callable(
+        getattr(base, "ResolveSpecSettings", None)
+    )
+    result["nevra_parser"] = callable(
+        getattr(getattr(rpm, "Nevra", None), "parse", None)
+    )
+
     result["ready"] = bool(
         executable
         and result["download_callbacks"]
         and result["callback_owner"]
-        and getattr(base, "Base", None) is not None
-        and getattr(base, "Goal", None) is not None
+        and callable(getattr(base, "Base", None))
+        and result["package_downloader"]
+        and result["package_query"]
+        and result["resolve_spec_settings"]
+        and result["nevra_parser"]
     )
 
     if not executable:
@@ -120,6 +139,9 @@ def inspect_backend(
             "download callback interface."
         )
     elif not result["ready"]:
-        result["error"] = "The installed libdnf5 bindings are missing required transaction classes."
+        result["error"] = (
+            "The installed libdnf5 bindings are missing one or more "
+            "package download or package query interfaces."
+        )
 
     return result
