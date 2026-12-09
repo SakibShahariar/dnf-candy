@@ -181,28 +181,44 @@ def _parse_candy_download(argv: Sequence[str]) -> tuple[list[str], str] | None:
     return specs, destdir
 
 
-def _parse_candy_install(argv: Sequence[str]) -> tuple[list[str], bool] | None:
-    """Parse the supported ``install`` form, or return None for passthrough.
+def _parse_candy_install(
+    argv: Sequence[str],
+) -> tuple[list[str], bool, str | None] | None:
+    """Parse supported install options, or return None for native passthrough.
 
-    Supported: package specs plus ``-y``/``--assumeyes``. Any other option
-    means passthrough to native dnf5.
+    Supported: package specs, -y/--assumeyes, and --releasever VALUE.
     """
     specs: list[str] = []
     assume_yes = False
+    releasever: str | None = None
     end_of_options = False
-    for arg in argv:
+    index = 0
+    args = list(argv)
+    while index < len(args):
+        arg = args[index]
         if not end_of_options and arg == "--":
             end_of_options = True
         elif not end_of_options and arg in {"-y", "--assumeyes"}:
             assume_yes = True
+        elif not end_of_options and arg == "--releasever":
+            index += 1
+            if index >= len(args) or not args[index] or releasever is not None:
+                return None
+            releasever = args[index]
+        elif not end_of_options and arg.startswith("--releasever="):
+            value = arg.partition("=")[2]
+            if not value or releasever is not None:
+                return None
+            releasever = value
         elif not end_of_options and arg.startswith("-") and arg != "-":
             return None
         else:
             specs.append(arg)
+        index += 1
 
     if not specs:
         return None
-    return specs, assume_yes
+    return specs, assume_yes, releasever
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -263,9 +279,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     ):
         parsed_install = _parse_candy_install(args[1:])
         if parsed_install is not None:
-            specs, assume_yes = parsed_install
+            specs, assume_yes, releasever = parsed_install
             result = run_install(
-                specs, installroot=installroot, assume_yes=assume_yes
+                specs,
+                installroot=installroot,
+                assume_yes=assume_yes,
+                releasever=releasever,
             )
             if result is not None:
                 return result
