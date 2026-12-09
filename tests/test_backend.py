@@ -175,3 +175,23 @@ def test_reports_transaction_capability_separately():
     assert result["transaction_callbacks"] is True
     assert result["transaction_callback_owner"] is False
     assert result["transaction_ready"] is False
+
+
+
+def test_transaction_readiness_also_requires_download_backend():
+    fake = _complete_backend()
+    fake.base.Goal = object
+    fake.rpm.TransactionCallbacks = FakeTransactionCallbacks
+    result = inspect_backend(
+        import_module=lambda name: fake,
+        find_executable=lambda name: "/usr/bin/dnf5",
+    )
+    assert result["transaction_ready"] is True
+
+    fake.repo.PackageDownloader = None
+    result = inspect_backend(
+        import_module=lambda name: fake,
+        find_executable=lambda name: "/usr/bin/dnf5",
+    )
+    assert result["ready"] is False
+    assert result["transaction_ready"] is False
