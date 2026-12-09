@@ -16,17 +16,27 @@ class FakeDownloadCallbacks:
         pass
 
 
-def test_reports_complete_callback_backend():
-    fake = SimpleNamespace(
+class FakeNevra:
+    @staticmethod
+    def parse(spec):
+        return []
+
+
+def _complete_backend():
+    return SimpleNamespace(
         repo=SimpleNamespace(
             DownloadCallbacks=FakeDownloadCallbacks,
-            DownloadCallbacksUniquePtr=object,
+            DownloadCallbacksUniquePtr=lambda callbacks: callbacks,
+            PackageDownloader=object,
         ),
-        base=SimpleNamespace(Base=object, Goal=object),
+        base=SimpleNamespace(Base=object, ResolveSpecSettings=object),
+        rpm=SimpleNamespace(PackageQuery=object, Nevra=FakeNevra),
     )
 
+
+def test_reports_complete_download_backend():
     result = inspect_backend(
-        import_module=lambda name: fake,
+        import_module=lambda name: _complete_backend(),
         find_executable=lambda name: "/usr/bin/dnf5",
     )
 
@@ -34,6 +44,10 @@ def test_reports_complete_callback_backend():
     assert result["bindings"] is True
     assert result["download_callbacks"] is True
     assert result["callback_owner"] is True
+    assert result["package_downloader"] is True
+    assert result["package_query"] is True
+    assert result["resolve_spec_settings"] is True
+    assert result["nevra_parser"] is True
     assert result["error"] is None
 
 
@@ -52,16 +66,8 @@ def test_reports_missing_bindings_without_raising():
 
 
 def test_reports_missing_dnf5_executable():
-    fake = SimpleNamespace(
-        repo=SimpleNamespace(
-            DownloadCallbacks=FakeDownloadCallbacks,
-            DownloadCallbacksUniquePtr=object,
-        ),
-        base=SimpleNamespace(Base=object, Goal=object),
-    )
-
     result = inspect_backend(
-        import_module=lambda name: fake,
+        import_module=lambda name: _complete_backend(),
         find_executable=lambda name: None,
     )
 
@@ -70,13 +76,8 @@ def test_reports_missing_dnf5_executable():
 
 
 def test_rejects_incomplete_callback_api():
-    fake = SimpleNamespace(
-        repo=SimpleNamespace(
-            DownloadCallbacks=object,
-            DownloadCallbacksUniquePtr=object,
-        ),
-        base=SimpleNamespace(Base=object, Goal=object),
-    )
+    fake = _complete_backend()
+    fake.repo.DownloadCallbacks = object
 
     result = inspect_backend(
         import_module=lambda name: fake,
@@ -85,3 +86,16 @@ def test_rejects_incomplete_callback_api():
 
     assert result["ready"] is False
     assert result["download_callbacks"] is False
+
+
+def test_rejects_missing_package_downloader():
+    fake = _complete_backend()
+    fake.repo.PackageDownloader = None
+
+    result = inspect_backend(
+        import_module=lambda name: fake,
+        find_executable=lambda name: "/usr/bin/dnf5",
+    )
+
+    assert result["ready"] is False
+    assert result["package_downloader"] is False
