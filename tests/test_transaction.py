@@ -123,8 +123,11 @@ def test_system_repo_lock_result_is_respected():
     assert calls == [(1, 2), (1, 2)]
 
 
-@pytest.mark.parametrize("script_failure", [False, True])
-def test_run_install_completes_mocked_transaction(monkeypatch, script_failure):
+@pytest.mark.parametrize(
+    "failure",
+    ["none", "solver", "lock", "gpg", "scriptlet", "rpm-run"],
+)
+def test_run_install_handles_mocked_transaction_outcomes(monkeypatch, failure):
     import sys
     from types import ModuleType
 
@@ -167,12 +170,12 @@ def test_run_install_completes_mocked_transaction(monkeypatch, script_failure):
         def __init__(self):
             self.callbacks = None
 
-        def get_problems(self): return 0
-        def get_resolve_logs_as_strings(self): return []
+        def get_problems(self): return 1 if failure == "solver" else 0
+        def get_resolve_logs_as_strings(self): return ["dependency resolution failed"]
         def get_transaction_packages(self): return [item]
         def download(self): pass
-        def check_gpg_signatures(self): return True
-        def get_gpg_signature_problems(self): return []
+        def check_gpg_signatures(self): return failure != "gpg"
+        def get_gpg_signature_problems(self): return ["invalid test signature"]
         def set_callbacks(self, callbacks): self.callbacks = callbacks
         def set_description(self, description): self.description = description
         def run(self):
@@ -183,11 +186,12 @@ def test_run_install_completes_mocked_transaction(monkeypatch, script_failure):
             self.callbacks.elem_progress(item, 0, 1)
             self.callbacks.install_progress(item, 1, 1)
             self.callbacks.install_stop(item, 1, 1)
-            if script_failure:
+            if failure == "scriptlet":
                 self.callbacks.script_error(item, "hello-0:1-1.x86_64", 0, 1)
-            return 0
-        def transaction_result_to_string(self, result): return "success"
-        def get_rpm_messages(self): return []
+            return 1 if failure == "rpm-run" else 0
+        def transaction_result_to_string(self, result): return "RPM transaction failed"
+        def get_rpm_messages(self): return ["RPM reported an error"]
+        def get_last_script_output(self): return "mock scriptlet output"
 
     resolved_transaction = FakeTransaction()
 
@@ -211,7 +215,7 @@ def test_run_install_completes_mocked_transaction(monkeypatch, script_failure):
         def load_config(self): pass
         def get_vars(self): return variables
         def setup(self): pass
-        def lock_system_repo(self, access, blocking): return True
+        def lock_system_repo(self, access, blocking): return failure != "lock"
         def get_repo_sack(self): return repo_sack
         def set_download_callbacks(self, callbacks): self.download_callbacks = callbacks
 
@@ -263,15 +267,28 @@ def test_run_install_completes_mocked_transaction(monkeypatch, script_failure):
         stream=output,
     )
 
-    assert result == (1 if script_failure else 0), output.getvalue()
-    assert resolved_transaction.description == "dnf-candy install hello"
-    assert "Install hello-0:1-1.x86_64" in output.getvalue()
-    if script_failure:
+    assert result == (0 if failure == "none" else 1), output.getvalue()
+    if failure != "lock":
+        assert resolved_transaction.description == "dnf-candy install hello"
+    if failure not in {"lock", "solver"}:
+        assert "Install hello-0:1-1.x86_64" in output.getvalue()
+    if failure == "lock":
+        assert "could not acquire the installroot RPM database lock" in output.getvalue()
+    elif failure == "solver":
+        assert "dependency resolution failed" in output.getvalue()
+    elif failure == "gpg":
+        assert "GPG problem: invalid test signature" in output.getvalue()
+    elif failure == "scriptlet":
         assert "Scriptlet error" in output.getvalue()
         assert "transaction finished with 1 RPM callback error" in output.getvalue()
-        assert "Complete!" not in output.getvalue()
-    else:
+    elif failure == "rpm-run":
+        assert "transaction failed: RPM transaction failed" in output.getvalue()
+        assert "Last RPM scriptlet output:" in output.getvalue()
+        assert "mock scriptlet output" in output.getvalue()
+    if failure == "none":
         assert "Complete!" in output.getvalue()
+    else:
+        assert "Complete!" not in output.getvalue()
 
 
 def test_run_install_rejects_bind_mounted_host_root(monkeypatch):
