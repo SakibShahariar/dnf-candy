@@ -155,6 +155,16 @@ def _supports_transaction_backend(libdnf5) -> bool:
     )
 
 
+def _acquire_system_repo_lock(base, utils) -> bool:
+    """Acquire the target RPM database lock before reading repositories."""
+    return bool(
+        base.lock_system_repo(
+            utils.LockAccess_WRITE,
+            utils.LockBlocking_BLOCKING,
+        )
+    )
+
+
 def run_install(
     specs: list[str],
     *,
@@ -309,9 +319,7 @@ def run_install(
         if releasever:
             base.get_vars().set("releasever", releasever)
         base.setup()
-        if not base.lock_system_repo(
-            libdnf5.utils.LockAccess_WRITE, libdnf5.utils.LockBlocking_BLOCKING
-        ):
+        if not _acquire_system_repo_lock(base, libdnf5.utils):
             print(
                 "dnf-candy: could not acquire the installroot RPM database lock.",
                 file=output,
