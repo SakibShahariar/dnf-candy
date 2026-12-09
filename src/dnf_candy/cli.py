@@ -124,7 +124,8 @@ def _print_backend_report() -> int:
                 "into an explicit --installroot"
             )
         print(
-            "Note: install/upgrade/remove transactions still use the native dnf5 executable."
+            "Note: host-root install/upgrade/remove use native dnf5; only the "
+            "experimental explicit-installroot install uses libdnf5."
         )
         return 0
 
