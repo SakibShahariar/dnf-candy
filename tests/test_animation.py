@@ -70,3 +70,4 @@ def test_stage_indicator_reports_success_and_cleans_line():
     assert "Resolving dependencies" in rendered
     assert "✓" in rendered
     assert "\\033[K" in rendered
+    assert rendered.endswith("\\n")
