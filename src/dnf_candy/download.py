@@ -8,6 +8,7 @@ caller can fall back to plain ``dnf5`` passthrough.
 
 from __future__ import annotations
 
+import os
 import sys
 from typing import TextIO
 
@@ -29,6 +30,30 @@ def _human_size(size: float) -> str:
             return f"{value:.0f} {unit}" if unit == "B" else f"{value:.1f} {unit}"
         value /= 1024
     return f"{value:.1f} TiB"  # pragma: no cover - unreachable
+
+
+def _needs_latest_filter(spec: str, rpm_module: object) -> bool:
+    """Apply name-query latest filtering without discarding an explicit NEVRA.
+
+    DNF5 accepts full NEVRA package specs to download a particular historical
+    build. Applying filter_latest_evr() to that exact match can remove it when
+    a newer build exists. Name-only specs still need the latest-per-name/arch
+    behavior used by the ordinary download command.
+    """
+    nevra_type = getattr(rpm_module, "Nevra", None)
+    parse = getattr(nevra_type, "parse", None)
+    if not callable(parse):
+        return True
+
+    try:
+        parsed = parse(spec)
+    except (ValueError, RuntimeError):
+        return True
+
+    if not parsed:
+        return True
+
+    return all(item.has_just_name() for item in parsed)
 
 
 class ProgressTracker:
@@ -96,6 +121,13 @@ def run_download(
     if not getattr(output, "isatty", lambda: False)():
         return None
 
+    if not os.path.isdir(destdir):
+        print(
+            f'dnf-candy: destination directory "{destdir}" does not exist.',
+            file=output,
+        )
+        return 1
+
     libdnf5 = import_libdnf5()
     if libdnf5 is None:
         return None
@@ -148,7 +180,8 @@ def run_download(
                 spec, libdnf5_base.ResolveSpecSettings(), True
             )
             query.filter_available()
-            query.filter_latest_evr()
+            if _needs_latest_filter(spec, libdnf5_rpm):
+                query.filter_latest_evr()
             if query.size() == 0:
                 output.write(_CLEAR_EOL)
                 print(f'dnf-candy: no package "{spec}" available', file=output)
@@ -162,10 +195,8 @@ def run_download(
             downloader.add(package, destdir)
         downloader.download()
 
-        # Note: get_failed_packages() is not usable from these SWIG
-        # bindings (it returns an opaque object), so failures are
-        # tracked from the download callbacks above. With the default
-        # fail-fast behavior, hard errors also raise out of download().
+        # PackageDownloader uses fail-fast by default. Transfer callback
+        # failures are recorded here; hard errors are raised by download().
         return 1 if tracker.failures else 0
     except KeyboardInterrupt:
         output.write(f"\r{_CLEAR_EOL}\r")
