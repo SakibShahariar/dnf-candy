@@ -262,3 +262,18 @@ def test_run_install_completes_mocked_transaction(monkeypatch):
     assert resolved_transaction.description == "dnf-candy install hello"
     assert "Install hello-0:1-1.x86_64" in output.getvalue()
     assert "Complete!" in output.getvalue()
+
+
+def test_run_install_rejects_bind_mounted_host_root(monkeypatch):
+    from dnf_candy import transaction
+
+    monkeypatch.setattr(transaction.os.path, "realpath", lambda path: path)
+    monkeypatch.setattr(transaction.os.path, "samefile", lambda path, root: True)
+
+    def fail_import():
+        raise AssertionError("must not load libdnf5 for a host-root bind mount")
+
+    monkeypatch.setattr(transaction, "import_libdnf5", fail_import)
+    assert run_install(
+        ["hello"], installroot="/mnt/host-root", stream=_Tty()
+    ) is None
