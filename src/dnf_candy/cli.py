@@ -8,29 +8,34 @@ import sys
 from collections.abc import Sequence
 
 from dnf_candy import __version__
+from dnf_candy.animation import run_demo
 
 
-def _extract_wrapper_options(argv: Sequence[str]) -> tuple[list[str], bool]:
-    """Remove dnf-candy-only options and return DNF5 arguments.
-
-    Wrapper options are intentionally recognized only before the DNF5
-    command, so an option belonging to DNF5 is never accidentally consumed.
-    """
+def _extract_wrapper_options(argv: Sequence[str]) -> tuple[list[str], bool, bool]:
+    """Remove dnf-candy-only options appearing before the DNF5 command."""
     args = list(argv)
     no_candy = False
+    demo = False
 
-    while args and args[0] == "--no-candy":
-        no_candy = True
-        args.pop(0)
+    while args and args[0] in {"--no-candy", "--demo"}:
+        option = args.pop(0)
+        no_candy = no_candy or option == "--no-candy"
+        demo = demo or option == "--demo"
 
-    return args, no_candy
+    return args, no_candy, demo
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Forward the requested operation to DNF5 without altering its behavior."""
-    args, _no_candy = _extract_wrapper_options(
+    """Run a local dnf-candy command or forward arguments to DNF5."""
+    args, _no_candy, demo = _extract_wrapper_options(
         sys.argv[1:] if argv is None else argv
     )
+
+    if demo:
+        if args:
+            print("dnf-candy: --demo cannot be combined with DNF5 arguments.", file=sys.stderr)
+            return 2
+        return run_demo()
 
     if args and args[0] in {"--version", "-V"}:
         print(f"dnf-candy {__version__}")
