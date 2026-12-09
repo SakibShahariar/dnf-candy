@@ -25,6 +25,34 @@ packages, and URL output.
 The destination directory must already exist and be writable. Repository metadata and
 cache access still follow the host's DNF5 configuration and permissions.
 
+## Implemented increment: candy install into an installroot
+
+`dnf-candy --installroot=<dir> install <specs...>` (specs plus optional
+`-y`/`--assumeyes`) is the first Option A transaction path. It is deliberately
+gated: it runs only interactively, only for `install`, and only with an
+explicit non-default installroot. Host-root (`/`) installs, upgrades, and
+removes always stay on native DNF5 passthrough, as does everything with
+`--no-candy`, unsupported options, non-interactive output, or unavailable
+bindings. A stripped `--installroot` is reinserted into passthrough argv so
+DNF5 targets exactly the root the user named.
+
+Flow: configure the target installroot, pin `releasever` from its os-release
+(falling back to the host's), load host repository definitions (an empty
+target root has none of its own), resolve a `Goal`, print the transaction
+summary, confirm, download via the same `DownloadCallbacks` progress as
+candy download, verify GPG signatures, then run the transaction with
+`rpm.TransactionCallbacks` driving pacman rendering for the verify,
+prepare, and per-package install phases.
+
+Known limitations: no remove/upgrade candy paths yet; no dnf5 install
+options beyond `-y`/`--assumeyes`; repository overrides and the target
+root's own dnf.conf are not yet honored (host repo definitions are loaded
+explicitly); GPG key import relies on libdnf5's check phase rather than an
+interactive import prompt. RPM chroots into the installroot, so candy
+install requires privileges even though downloads do not. Callback bodies
+must never raise: exceptions escaping a SWIG director can abort the
+process, so rendering is guarded.
+
 ## What the DNF5 interfaces provide
 
 DNF5 exposes structured progress interfaces rather than requiring a frontend to

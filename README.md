@@ -2,7 +2,7 @@
 
 A Pac-Man-inspired terminal frontend for DNF5 on Fedora.
 
-**Status:** Early development. The CLI forwards most commands safely to DNF5, includes a standalone `--demo` animation and a read-only `--check-backend` diagnostic for the libdnf5 Python callback API, and renders real download progress for the supported interactive `download` command. Animated rendering for install/upgrade transactions is not yet integrated.
+**Status:** Early development. The CLI forwards most commands safely to DNF5, includes a standalone `--demo` animation and a read-only `--check-backend` diagnostic for the libdnf5 Python callback API, renders real download progress for the supported interactive `download` command, and can run an experimental candy-mode `install` transaction into an explicit `--installroot`. Host-root install/upgrade/remove still use native DNF5.
 
 ## Goals
 
@@ -16,9 +16,9 @@ A Pac-Man-inspired terminal frontend for DNF5 on Fedora.
 
 - Fedora Linux with DNF5 (`dnf5`)
 - Python 3.10 or newer
-- For candy-mode `download` only: the libdnf5 Python bindings (Fedora package `python3-libdnf5`); the demo and plain passthrough do not need them
+- For candy-mode `download` and installroot `install` only: the libdnf5 Python bindings (Fedora package `python3-libdnf5`); the demo and plain passthrough do not need them
 
-The wrapper has no third-party Python runtime dependencies. Candy-mode `download` and the backend diagnostic use Fedora's `python3-libdnf5` bindings when available.
+The wrapper has no third-party Python runtime dependencies. Candy-mode commands and the backend diagnostic use Fedora's `python3-libdnf5` bindings when available.
 
 ## Install for development
 
@@ -28,7 +28,7 @@ cd dnf-candy
 python -m pip install .
 ```
 
-Install the system bindings on Fedora when checking backend support or using candy-mode downloads:
+Install the system bindings on Fedora when checking backend support or using candy-mode commands:
 
 ```bash
 sudo dnf install python3-libdnf5
@@ -48,7 +48,7 @@ Check whether the current Python interpreter can access the DNF5 callback API:
 dnf-candy --check-backend
 ```
 
-This diagnostic is read-only. It does not initialize DNF, load repositories, acquire the package-manager lock, or modify the system. A successful result confirms that the Python interfaces required by candy-mode downloads are present; it does not test repository access or perform a real download. Install, upgrade, and remove commands still use native DNF5.
+This diagnostic is read-only. It does not initialize DNF, load repositories, acquire the package-manager lock, or modify the system. A successful result confirms that the Python interfaces required by candy-mode downloads are present; transaction capability is reported separately and only enables the experimental installroot install below. It does not test repository access or perform a real download. Host-root install, upgrade, and remove commands still use native DNF5.
 
 The animation engine can be previewed independently:
 
@@ -67,6 +67,16 @@ dnf-candy download --destdir /tmp/rpms hello
 
 The destination directory must already exist and be writable. Candy download currently supports package specifications and `--destdir` only. Other download options (including `--resolve`, `--arch`, `--from-repo`, `--srpm`, and `--url`) are passed to native DNF5 instead. The same fallback applies with `--no-candy`, non-interactive stderr, or unavailable libdnf5 bindings.
 
+### Experimental candy install (`--installroot` only)
+
+With an explicit non-default installroot, the simple `install` form runs a real libdnf5 transaction into that root, rendering pacman progress for download, verification, preparation, and per-package installation:
+
+```bash
+sudo dnf-candy --installroot=/tmp/candy-root install hello
+```
+
+Without `-y`/`--assumeyes` it prints the transaction summary and prompts for confirmation. This path requires privileges (RPM chroots into the target root) and currently supports package specs plus `-y`/`--assumeyes` only. Installs without `--installroot`, into `/`, upgrades/removes, unsupported options, `--no-candy`, and non-interactive output all use native DNF5; a stripped `--installroot` is reinserted into passthrough arguments so DNF5 always targets the root you named.
+
 `--no-candy` disables the presentation layer and passes package commands straight to DNF5.
 
 ## Development
@@ -78,7 +88,7 @@ pytest
 
 ## Design principles
 
-1. **Never reimplement RPM transactions.** Install, upgrade, and remove remain delegated to native DNF5. Candy-mode download uses libdnf5 only to resolve package specs and download RPM files; it never installs packages.
+1. **Never reimplement the solver or RPM engine.** libdnf5 remains responsible for dependency resolution, signature checks, and RPM transactions. Host-root install, upgrade, and remove remain delegated to native DNF5; candy-mode install is gated to an explicit non-default `--installroot`.
 2. **Do not parse human-readable output as the source of truth.** Progress integration must use a stable interface where possible.
 3. **Preserve interactivity.** Prompts, confirmations, password handling, signals, exit status, and terminal behavior must remain intact.
 4. **Be a good terminal citizen.** No animation in non-interactive output; restore terminal state on interruption or failure.
