@@ -2,7 +2,7 @@
 
 A Pac-Man-inspired terminal frontend for DNF5 on Fedora.
 
-**Status:** Early development. The initial repository scaffold provides a safe command-forwarding CLI and a standalone `--demo` animation; animated rendering is not yet attached to DNF5 transactions.
+**Status:** Early development. The wrapper currently forwards package-management commands to the native `dnf5` executable. It includes a standalone animation demo and a read-only diagnostic for the optional libdnf5 Python callback API; transaction animation is not integrated yet.
 
 ## Goals
 
@@ -17,7 +17,7 @@ A Pac-Man-inspired terminal frontend for DNF5 on Fedora.
 - Fedora Linux with DNF5 (`dnf5`)
 - Python 3.10 or newer
 
-The initial wrapper has no third-party runtime dependencies.
+The initial wrapper has no third-party Python runtime dependencies. The optional backend diagnostic requires Fedora's `python3-libdnf5` package.
 
 ## Install for development
 
@@ -25,6 +25,12 @@ The initial wrapper has no third-party runtime dependencies.
 git clone https://github.com/SakibShahariar/dnf-candy.git
 cd dnf-candy
 python -m pip install .
+```
+
+Install the system bindings on Fedora when checking backend support:
+
+```bash
+sudo dnf install python3-libdnf5
 ```
 
 Run it just like DNF5:
@@ -35,7 +41,15 @@ sudo dnf-candy upgrade
 sudo dnf-candy remove firefox
 ```
 
-The current development version forwards package-management commands directly to `dnf5`. The animation engine can be previewed independently:
+Check whether the current Python interpreter can access the DNF5 callback API:
+
+```bash
+dnf-candy --check-backend
+```
+
+This diagnostic is read-only. It does not initialize DNF, load repositories, acquire the package-manager lock, or modify the system. A successful result only confirms that the expected interfaces are present; it does not mean transaction integration is enabled.
+
+The animation engine can be previewed independently:
 
 ```bash
 dnf-candy --demo
