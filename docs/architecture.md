@@ -2,28 +2,28 @@
 
 ## Current implementation
 
-The command entry point currently uses `os.execv()` to hand control to the installed
-`dnf5` executable. This intentionally preserves DNF5's native argument parsing,
-prompts, standard streams, signal handling, exit status, and transaction behavior.
+Most commands are handed to the installed `dnf5` executable with `os.execv()`. This
+preserves DNF5's native argument parsing, prompts, standard streams, signal handling,
+exit status, and transaction behavior.
 
-The Pac-Man renderer started as an independent terminal demo. It is not attached
-to package transactions and must not be presented as real download progress.
+The standalone `--demo` command exercises the renderer without running a package
+operation.
 
 ## Implemented increment: candy download
 
-`dnf-candy download <specs...>` (optionally `--destdir`) is implemented via
-Option A, scoped to downloads only: load available repositories, resolve each
-spec to its latest available package, then download with a
-`libdnf5.repo.DownloadCallbacks` implementation whose real
-(total, downloaded) values drive `render_progress`. No RPM transaction is
-performed, so this path needs no privileges beyond writing the destination.
+The supported interactive form, `dnf-candy download <specs...>` with optional
+`--destdir`, uses libdnf5's `PackageQuery` and `PackageDownloader`. Structured
+`repo.DownloadCallbacks` events drive the Pac-Man progress renderer. This path
+downloads RPM files only; it does not install or otherwise execute an RPM transaction.
 
-Fallbacks to native DNF5 passthrough: `--no-candy`, non-interactive stderr,
-missing libdnf5 bindings, and any unsupported `download` option
-(`--resolve`, `--url`, `--srpm`, ...). Fedora installs the bindings in the
-system site-packages, invisible inside venvs, so the importer also probes
-the standard system locations for the running Python version before giving
-up.
+The implementation deliberately falls back to native DNF5 for unsupported download
+options, `--no-candy`, non-interactive stderr, or unavailable bindings. This is
+important because the native command supports additional behavior such as dependency
+resolution, architecture selection, repository/vendor filtering, source/debug
+packages, and URL output.
+
+The destination directory must already exist and be writable. Repository metadata and
+cache access still follow the host's DNF5 configuration and permissions.
 
 ## What the DNF5 interfaces provide
 
@@ -38,6 +38,7 @@ scrape human-readable terminal output:
 
 References:
 
+- [DNF5 download command](https://dnf5.readthedocs.io/en/latest/commands/download.8.html)
 - [DNF5 Python transaction API changes](https://dnf5.readthedocs.io/en/latest/tutorial/api-changes/transaction.html)
 - [libdnf5 Python API](https://dnf5.readthedocs.io/en/latest/api/python/libdnf5_base.html)
 - [DNF5 daemon D-Bus API](https://dnf5.readthedocs.io/en/latest/dnf_daemon/dnf5daemon_dbus_api.8.html)
@@ -81,7 +82,7 @@ Prototype Option A for a deliberately small set of common transaction commands,
 while retaining native DNF5 passthrough for everything else. Do not capture and
 parse DNF5's terminal output as the primary progress integration.
 
-Before enabling the new backend by default, test behavior on Fedora 45 for
+Before enabling a new transaction backend by default, test behavior on Fedora 45 for
 configuration parity, prompts, repository errors, interrupted downloads,
 transaction failures, exit codes, and non-interactive execution.
 
