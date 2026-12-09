@@ -14,12 +14,11 @@ _YELLOW = f"{_ESCAPE}1;33m"
 _DIM = f"{_ESCAPE}2m"
 
 
-def render_frame(frame: int, width: int = 40, *, color: bool = True) -> str:
-    """Render one animation frame without writing to the terminal."""
+def _render_lane(position: int, pacman: str, width: int, *, color: bool) -> str:
+    """Render the lane with ``pacman`` at ``position`` and eaten dots behind it."""
     width = max(12, width)
     lane_width = width - 2
-    position = frame % lane_width
-    pacman = "ᗧ" if frame % 2 == 0 else "ᗤ"
+    position = min(max(0, position), lane_width - 1)
 
     lane = ["·"] * lane_width
     for index in range(position):
@@ -40,6 +39,37 @@ def render_frame(frame: int, width: int = 40, *, color: bool = True) -> str:
     return "[" + "".join(rendered) + "]"
 
 
+def render_frame(frame: int, width: int = 40, *, color: bool = True) -> str:
+    """Render one animation frame without writing to the terminal."""
+    lane_width = max(12, width) - 2
+    position = frame % lane_width
+    pacman = "ᗧ" if frame % 2 == 0 else "ᗤ"
+    return _render_lane(position, pacman, width, color=color)
+
+
+def render_progress(fraction: float, width: int = 40, *, color: bool = True) -> str:
+    """Render real progress: pacman advances as ``fraction`` (0..1) grows.
+
+    Dots behind pacman are eaten in proportion to the fraction, so the
+    display reflects measured progress rather than inventing percentages.
+    """
+    lane_width = max(12, width) - 2
+    clamped = min(1.0, max(0.0, fraction))
+    position = int(round(clamped * (lane_width - 1)))
+    pacman = "ᗧ" if position % 2 == 0 else "ᗤ"
+    return _render_lane(position, pacman, width, color=color)
+
+
+def terminal_columns() -> int:
+    """Return the terminal width in columns, falling back to 80."""
+    return shutil.get_terminal_size(fallback=(80, 24)).columns
+
+
+def supports_color() -> bool:
+    """Return whether ANSI color should be used in this environment."""
+    return "NO_COLOR" not in os.environ and os.environ.get("TERM") != "dumb"
+
+
 def run_demo(
     *,
     stream: TextIO | None = None,
@@ -52,9 +82,8 @@ def run_demo(
         print("dnf-candy: the animation demo needs an interactive terminal.", file=output)
         return 2
 
-    columns = shutil.get_terminal_size(fallback=(80, 24)).columns
-    width = max(12, min(columns - 1, 48))
-    color = "NO_COLOR" not in os.environ and os.environ.get("TERM") != "dumb"
+    width = max(12, min(terminal_columns() - 1, 48))
+    color = supports_color()
     frame = 0
     deadline = time.monotonic() + max(0.0, duration)
 

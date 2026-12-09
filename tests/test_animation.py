@@ -1,6 +1,6 @@
 """Tests for the terminal animation renderer."""
 
-from dnf_candy.animation import render_frame
+from dnf_candy.animation import render_frame, render_progress
 
 
 def test_frame_has_stable_width():
@@ -25,3 +25,32 @@ def test_width_is_clamped():
 
 def test_color_can_be_disabled():
     assert "\033[" not in render_frame(0, 20, color=False)
+
+
+def test_progress_starts_with_all_dots_ahead():
+    frame = render_progress(0.0, 22, color=False)
+    assert len(frame) == 22
+    assert frame[1] == "ᗧ"
+    assert frame.count("·") == 19
+
+
+def test_progress_advances_and_eats_dots():
+    halfway = render_progress(0.5, 22, color=False)
+    assert halfway.count("·") == 9
+    assert halfway.count(" ") == 10
+    assert halfway.index("ᗧ") > halfway.count("·")  # pacman is past the eaten half
+
+
+def test_progress_complete_has_no_dots_left():
+    frame = render_progress(1.0, 22, color=False)
+    assert frame.count("·") == 0
+    assert frame[-2] in ("ᗧ", "ᗤ")
+
+
+def test_progress_fraction_is_clamped():
+    assert render_progress(-1.0, 22, color=False) == render_progress(0.0, 22, color=False)
+    assert render_progress(2.0, 22, color=False) == render_progress(1.0, 22, color=False)
+
+
+def test_progress_color_can_be_disabled():
+    assert "\033[" not in render_progress(0.25, 20, color=False)
