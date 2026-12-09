@@ -256,7 +256,7 @@ def test_run_install_completes_mocked_transaction(monkeypatch):
         stream=output,
     )
 
-    assert result == 0
+    assert result == 0, output.getvalue()
     assert resolved_transaction.description == "dnf-candy install hello"
     assert "Install hello-0:1-1.x86_64" in output.getvalue()
     assert "Complete!" in output.getvalue()
