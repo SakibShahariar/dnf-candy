@@ -22,6 +22,42 @@ class FakeNevra:
         return []
 
 
+
+class FakeGoal:
+    def add_rpm_install(self, spec): pass
+    def resolve(self): pass
+
+
+class FakeTransaction:
+    TransactionRunResult_SUCCESS = 0
+    def get_problems(self): pass
+    def get_resolve_logs_as_strings(self): pass
+    def get_transaction_packages(self): pass
+    def download(self): pass
+    def check_gpg_signatures(self): pass
+    def get_gpg_signature_problems(self): pass
+    def set_callbacks(self, callbacks): pass
+    def set_description(self, description): pass
+    def run(self): pass
+    def transaction_result_to_string(self, result): pass
+    def get_rpm_messages(self): pass
+
+
+class FakeTransactionCallbacks:
+    def verify_start(self, total): pass
+    def verify_progress(self, amount, total): pass
+    def transaction_start(self, total): pass
+    def transaction_progress(self, amount, total): pass
+    def elem_progress(self, item, amount, total): pass
+    def install_progress(self, item, amount, total): pass
+    def install_stop(self, item, amount, total): pass
+    def uninstall_progress(self, item, amount, total): pass
+    def uninstall_stop(self, item, amount, total): pass
+    def script_error(self, item, nevra, script_type, return_code): pass
+    def unpack_error(self, item): pass
+    def cpio_error(self, item): pass
+
+
 def _complete_backend():
     return SimpleNamespace(
         repo=SimpleNamespace(
@@ -105,43 +141,6 @@ def test_rejects_missing_package_downloader():
     assert result["package_downloader"] is False
 
 
-class FakeTransactionCallbacks:
-    def verify_start(self, total):
-        pass
-
-    def verify_progress(self, amount, total):
-        pass
-
-    def transaction_start(self, total):
-        pass
-
-    def transaction_progress(self, amount, total):
-        pass
-
-    def elem_progress(self, item, amount, total):
-        pass
-
-    def install_progress(self, item, amount, total):
-        pass
-
-    def install_stop(self, item, amount, total):
-        pass
-
-    def uninstall_progress(self, item, amount, total):
-        pass
-
-    def uninstall_stop(self, item, amount, total):
-        pass
-
-    def script_error(self, item, nevra, script_type, return_code):
-        pass
-
-    def unpack_error(self, item):
-        pass
-
-    def cpio_error(self, item):
-        pass
-
 
 def test_reports_transaction_capability_separately():
     fake = _complete_backend()
@@ -156,7 +155,10 @@ def test_reports_transaction_capability_separately():
     assert result["transaction_callback_owner"] is True
     assert result["transaction_ready"] is False
 
-    fake.base.Goal = object
+    fake.base.Goal = FakeGoal
+    fake.base.Transaction = FakeTransaction
+    fake.base.GoalProblem_NO_PROBLEM = 0
+    fake.base.transaction = SimpleNamespace(transaction_item_action_to_string=lambda action: str(action))
     fake.rpm.TransactionCallbacks = FakeTransactionCallbacks
     result = inspect_backend(
         import_module=lambda name: fake,
@@ -164,6 +166,7 @@ def test_reports_transaction_capability_separately():
     )
     assert result["goal"] is True
     assert result["transaction_callbacks"] is True
+    assert result["transaction_api"] is True
     assert result["transaction_callback_owner"] is True
     assert result["transaction_ready"] is True
 
@@ -180,7 +183,10 @@ def test_reports_transaction_capability_separately():
 
 def test_transaction_readiness_also_requires_download_backend():
     fake = _complete_backend()
-    fake.base.Goal = object
+    fake.base.Goal = FakeGoal
+    fake.base.Transaction = FakeTransaction
+    fake.base.GoalProblem_NO_PROBLEM = 0
+    fake.base.transaction = SimpleNamespace(transaction_item_action_to_string=lambda action: str(action))
     fake.rpm.TransactionCallbacks = FakeTransactionCallbacks
     result = inspect_backend(
         import_module=lambda name: fake,
