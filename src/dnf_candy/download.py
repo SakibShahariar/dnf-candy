@@ -47,7 +47,8 @@ def _needs_latest_filter(spec: str, rpm_module: object) -> bool:
 
     try:
         parsed = parse(spec)
-    except (ValueError, RuntimeError):
+    except Exception:
+        # SWIG exposes IncorrectNevraString as a binding-specific exception.
         return True
 
     if not parsed:
