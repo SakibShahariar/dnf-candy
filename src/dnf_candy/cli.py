@@ -245,6 +245,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     args, installroot = _extract_installroot(args)
     args, releasever = _extract_releasever(args)
+    args, more_root = _extract_installroot(args)
+    installroot = more_root if more_root is not None else installroot
     if args and args[0] in {"--no-candy", "--demo"}:
         # Interleaved order, e.g. --installroot DIR --no-candy install ...
         args, more_no_candy, more_demo = _extract_wrapper_options(args)
@@ -254,6 +256,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         installroot = more_root if more_root is not None else installroot
         args, more_releasever = _extract_releasever(args)
         releasever = more_releasever if more_releasever is not None else releasever
+        args, final_root = _extract_installroot(args)
+        installroot = final_root if final_root is not None else installroot
 
     if demo:
         if args:
