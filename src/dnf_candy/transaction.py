@@ -13,7 +13,7 @@ import os
 import sys
 from typing import TextIO
 
-from dnf_candy.animation import render_progress, supports_color, terminal_columns
+from dnf_candy.animation import StageIndicator, render_progress, supports_color, terminal_columns
 from dnf_candy.backend import import_libdnf5, transaction_backend_ready
 from dnf_candy.download import ProgressTracker, _human_size, make_download_callbacks
 
@@ -291,15 +291,16 @@ def run_install(
             self._run(lambda: tracker.cpio_error(self._nevra(item)))
 
     try:
-        base = libdnf5_base.Base()
-        config = base.get_config()
-        priority = libdnf5.conf.Option.Priority_COMMANDLINE
-        config.get_installroot_option().set(priority, installroot)
-        base.load_config()
-        variables = base.get_vars()
-        if releasever:
-            variables.set("releasever", releasever)
-        base.setup()
+        with StageIndicator(output, "Loading DNF configuration", color=color):
+            base = libdnf5_base.Base()
+            config = base.get_config()
+            priority = libdnf5.conf.Option.Priority_COMMANDLINE
+            config.get_installroot_option().set(priority, installroot)
+            base.load_config()
+            variables = base.get_vars()
+            if releasever:
+                variables.set("releasever", releasever)
+            base.setup()
         if not variables.get_value("releasever"):
             print(
                 "dnf-candy: the installroot has no detectable release version; "
@@ -314,14 +315,17 @@ def run_install(
             )
             return 1
 
-        repo_sack = base.get_repo_sack()
-        if _load_repository_definitions(repo_sack, installroot) == 0:
+        with StageIndicator(output, "Loading repositories", color=color):
+            repo_sack = base.get_repo_sack()
+            repository_count = _load_repository_definitions(repo_sack, installroot)
+            if repository_count:
+                repo_sack.load_repos()
+        if repository_count == 0:
             print(
                 "dnf-candy: no repository definitions found on this system.",
                 file=output,
             )
             return 1
-        repo_sack.load_repos()
 
         # Keep a Python reference for the whole run: transferring the
         # object into the UniquePtr alone does not prevent GC from
@@ -334,10 +338,11 @@ def run_install(
             libdnf5_repo.DownloadCallbacksUniquePtr(download_callbacks)
         )
 
-        goal = libdnf5_base.Goal(base)
-        for spec in specs:
-            goal.add_rpm_install(spec)
-        transaction = goal.resolve()
+        with StageIndicator(output, "Resolving dependencies", color=color):
+            goal = libdnf5_base.Goal(base)
+            for spec in specs:
+                goal.add_rpm_install(spec)
+            transaction = goal.resolve()
         if transaction.get_problems() != libdnf5_base.GoalProblem_NO_PROBLEM:
             for line in transaction.get_resolve_logs_as_strings():
                 print(line, file=output)
@@ -374,11 +379,14 @@ def run_install(
                 print("Operation aborted.", file=output)
                 return 1
 
-        transaction.download()
+        with StageIndicator(output, "Downloading packages", color=color):
+            transaction.download()
         if download_tracker.failures:
             return 1
 
-        if not transaction.check_gpg_signatures():
+        with StageIndicator(output, "Verifying package signatures", color=color):
+            signatures_valid = transaction.check_gpg_signatures()
+        if not signatures_valid:
             for problem in transaction.get_gpg_signature_problems():
                 print(f"dnf-candy: GPG problem: {problem}", file=output)
             return 1
