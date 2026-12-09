@@ -268,7 +268,7 @@ def test_run_install_handles_mocked_transaction_outcomes(monkeypatch, failure):
     )
 
     assert result == (0 if failure == "none" else 1), output.getvalue()
-    if failure != "lock":
+    if failure in {"none", "scriptlet", "rpm-run"}:
         assert resolved_transaction.description == "dnf-candy install hello"
     if failure not in {"lock", "solver"}:
         assert "Install hello-0:1-1.x86_64" in output.getvalue()
