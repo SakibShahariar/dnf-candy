@@ -230,6 +230,10 @@ def test_run_install_completes_mocked_transaction(monkeypatch):
 
     package_module = ModuleType("libdnf5")
     package_module.__path__ = []
+    package_module.base = base_module
+    package_module.repo = repo_module
+    package_module.rpm = rpm_module
+    libdnf5 = package_module
     conf_module = ModuleType("libdnf5.conf")
     conf_module.Option = SimpleNamespace(Priority_COMMANDLINE=10)
     utils_module = ModuleType("libdnf5.utils")
