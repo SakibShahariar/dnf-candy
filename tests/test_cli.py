@@ -58,6 +58,10 @@ def test_check_backend_prints_report(monkeypatch, capsys):
             "bindings": True,
             "download_callbacks": True,
             "callback_owner": True,
+            "package_downloader": True,
+            "package_query": True,
+            "resolve_spec_settings": True,
+            "nevra_parser": True,
             "ready": True,
             "error": None,
         },
@@ -66,8 +70,8 @@ def test_check_backend_prints_report(monkeypatch, capsys):
     assert cli.main(["--check-backend"]) == 0
     output = capsys.readouterr().out
     assert "libdnf5 Python bindings: available" in output
-    assert "Backend capability: ready for integration testing" in output
-    assert "transactions still use the native dnf5 executable" in output
+    assert "Backend capability: ready for candy-mode downloads" in output
+    assert "install/upgrade/remove transactions still use the native dnf5 executable" in output
 
 
 def test_check_backend_rejects_extra_arguments(capsys):
