@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 from dnf_candy.transaction import (
     TransactionTracker,
+    _acquire_system_repo_lock,
     _supports_transaction_backend,
     run_install,
 )
@@ -100,3 +101,21 @@ def test_run_install_falls_back_before_setup_for_incomplete_bindings(monkeypatch
 
     incomplete.base.Base = fail_setup
     assert run_install(["hello"], installroot="/tmp/candy-root", stream=_Tty()) is None
+
+
+
+def test_system_repo_lock_result_is_respected():
+    utils = SimpleNamespace(LockAccess_WRITE=1, LockBlocking_BLOCKING=2)
+    calls = []
+
+    class FakeBase:
+        def __init__(self, result):
+            self.result = result
+
+        def lock_system_repo(self, access, blocking):
+            calls.append((access, blocking))
+            return self.result
+
+    assert _acquire_system_repo_lock(FakeBase(True), utils) is True
+    assert _acquire_system_repo_lock(FakeBase(False), utils) is False
+    assert calls == [(1, 2), (1, 2)]
