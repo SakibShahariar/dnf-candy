@@ -64,6 +64,59 @@ def _default_import_module(name: str) -> ModuleType:
     return importlib.import_module(name)
 
 
+
+_TRANSACTION_CALLBACK_METHODS = (
+    "verify_start", "verify_progress", "transaction_start",
+    "transaction_progress", "elem_progress", "install_progress",
+    "install_stop", "uninstall_progress", "uninstall_stop",
+    "script_error", "unpack_error", "cpio_error",
+)
+_TRANSACTION_METHODS = (
+    "get_problems", "get_resolve_logs_as_strings",
+    "get_transaction_packages", "download", "check_gpg_signatures",
+    "get_gpg_signature_problems", "set_callbacks", "set_description",
+    "run", "transaction_result_to_string", "get_rpm_messages",
+)
+
+
+def transaction_api_capabilities(libdnf5) -> dict[str, bool]:
+    """Check the complete Python surface used by the experimental install path."""
+    base = getattr(libdnf5, "base", None)
+    rpm = getattr(libdnf5, "rpm", None)
+    goal = getattr(base, "Goal", None)
+    transaction = getattr(base, "Transaction", None)
+    callbacks = getattr(rpm, "TransactionCallbacks", None)
+    base_transaction = getattr(base, "transaction", None)
+    goal_api = bool(
+        callable(goal)
+        and callable(getattr(goal, "add_rpm_install", None))
+        and callable(getattr(goal, "resolve", None))
+        and getattr(base, "GoalProblem_NO_PROBLEM", None) is not None
+    )
+    transaction_api = bool(
+        callable(transaction)
+        and all(callable(getattr(transaction, name, None)) for name in _TRANSACTION_METHODS)
+        and getattr(transaction, "TransactionRunResult_SUCCESS", None) is not None
+        and callable(getattr(base_transaction, "transaction_item_action_to_string", None))
+    )
+    callbacks_api = bool(
+        callbacks is not None
+        and all(callable(getattr(callbacks, name, None)) for name in _TRANSACTION_CALLBACK_METHODS)
+    )
+    return {
+        "goal": goal_api,
+        "transaction_api": transaction_api,
+        "transaction_callbacks": callbacks_api,
+        "transaction_callback_owner": callable(
+            getattr(rpm, "TransactionCallbacksUniquePtr", None)
+        ),
+    }
+
+
+def transaction_backend_ready(libdnf5) -> bool:
+    """Return whether all APIs required for candy-mode install are present."""
+    return all(transaction_api_capabilities(libdnf5).values())
+
 def inspect_backend(
     *,
     import_module: Callable[[str], ModuleType] | None = None,
@@ -85,6 +138,7 @@ def inspect_backend(
         "resolve_spec_settings": False,
         "nevra_parser": False,
         "goal": False,
+        "transaction_api": False,
         "transaction_callbacks": False,
         "transaction_callback_owner": False,
         "transaction_ready": False,
@@ -135,32 +189,9 @@ def inspect_backend(
         and result["nevra_parser"]
     )
 
-    transaction_callbacks = getattr(rpm, "TransactionCallbacks", None)
-    result["goal"] = callable(getattr(base, "Goal", None))
-    result["transaction_callbacks"] = bool(
-        transaction_callbacks
-        and callable(getattr(transaction_callbacks, "verify_start", None))
-        and callable(getattr(transaction_callbacks, "verify_progress", None))
-        and callable(getattr(transaction_callbacks, "transaction_start", None))
-        and callable(getattr(transaction_callbacks, "transaction_progress", None))
-        and callable(getattr(transaction_callbacks, "elem_progress", None))
-        and callable(getattr(transaction_callbacks, "install_progress", None))
-        and callable(getattr(transaction_callbacks, "install_stop", None))
-        and callable(getattr(transaction_callbacks, "uninstall_progress", None))
-        and callable(getattr(transaction_callbacks, "uninstall_stop", None))
-        and callable(getattr(transaction_callbacks, "script_error", None))
-        and callable(getattr(transaction_callbacks, "unpack_error", None))
-        and callable(getattr(transaction_callbacks, "cpio_error", None))
-    )
-    result["transaction_callback_owner"] = callable(
-        getattr(rpm, "TransactionCallbacksUniquePtr", None)
-    )
+    result.update(transaction_api_capabilities(libdnf5))
     result["transaction_ready"] = bool(
-        executable
-        and result["ready"]
-        and result["goal"]
-        and result["transaction_callbacks"]
-        and result["transaction_callback_owner"]
+        executable and result["ready"] and transaction_backend_ready(libdnf5)
     )
 
     if not executable:
