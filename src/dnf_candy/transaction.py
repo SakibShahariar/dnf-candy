@@ -180,16 +180,13 @@ def run_install(
 
     try:
         libdnf5 = import_libdnf5()
-        if libdnf5 is None:
+        if libdnf5 is None or not _supports_transaction_backend(libdnf5):
             return None
         import libdnf5.conf
         import libdnf5.utils
     except (ImportError, OSError):
         # An incomplete or unloadable binding installation must use native
         # dnf5 rather than failing before the normal fallback can run.
-        return None
-
-    if not _supports_transaction_backend(libdnf5):
         return None
 
     libdnf5_base = libdnf5.base
