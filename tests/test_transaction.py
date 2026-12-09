@@ -125,7 +125,7 @@ def test_system_repo_lock_result_is_respected():
 
 @pytest.mark.parametrize(
     "failure",
-    ["none", "solver", "lock", "gpg", "scriptlet", "rpm-run", "releasever"],
+    ["none", "solver", "lock", "gpg", "scriptlet", "rpm-run", "releasever", "explicit-releasever"],
 )
 def test_run_install_handles_mocked_transaction_outcomes(monkeypatch, failure):
     import sys
@@ -268,16 +268,19 @@ def test_run_install_handles_mocked_transaction_outcomes(monkeypatch, failure):
         ["hello"],
         installroot="/tmp/dnf-candy-test-root",
         assume_yes=True,
+        releasever="rawhide" if failure == "explicit-releasever" else None,
         stream=output,
     )
 
-    assert result == (0 if failure == "none" else 1), output.getvalue()
-    if failure in {"none", "scriptlet", "rpm-run"}:
+    assert result == (0 if failure in {"none", "explicit-releasever"} else 1), output.getvalue()
+    if failure in {"none", "scriptlet", "rpm-run", "explicit-releasever"}:
         assert resolved_transaction.description == "dnf-candy install hello"
     if failure not in {"lock", "solver", "releasever"}:
         assert "Install hello-0:1-1.x86_64" in output.getvalue()
     if failure == "releasever":
         assert "no detectable release version" in output.getvalue()
+    elif failure == "explicit-releasever":
+        assert variable_values["releasever"] == "rawhide"
     elif failure == "lock":
         assert "could not acquire the installroot RPM database lock" in output.getvalue()
     elif failure == "solver":
@@ -291,7 +294,7 @@ def test_run_install_handles_mocked_transaction_outcomes(monkeypatch, failure):
         assert "transaction failed: RPM transaction failed" in output.getvalue()
         assert "Last RPM scriptlet output:" in output.getvalue()
         assert "mock scriptlet output" in output.getvalue()
-    if failure == "none":
+    if failure in {"none", "explicit-releasever"}:
         assert "Complete!" in output.getvalue()
     else:
         assert "Complete!" not in output.getvalue()
