@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import sys
 import time
@@ -53,9 +54,7 @@ def run_demo(
 
     columns = shutil.get_terminal_size(fallback=(80, 24)).columns
     width = max(12, min(columns - 1, 48))
-    color = "NO_COLOR" not in __import__("os").environ and (
-        __import__("os").environ.get("TERM") != "dumb"
-    )
+    color = "NO_COLOR" not in os.environ and os.environ.get("TERM") != "dumb"
     frame = 0
     deadline = time.monotonic() + max(0.0, duration)
 
