@@ -112,6 +112,10 @@ def _print_backend_report() -> int:
         f"{'available' if report.get('goal') else 'unavailable'}"
     )
     print(
+        "Transaction API: "
+        f"{'available' if report.get('transaction_api') else 'unavailable'}"
+    )
+    print(
         "Transaction callback API: "
         f"{'available' if report.get('transaction_callbacks') else 'unavailable'}"
     )
