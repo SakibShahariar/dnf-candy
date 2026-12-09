@@ -68,6 +68,7 @@ def test_check_backend_prints_report(monkeypatch, capsys):
             "package_query": True,
             "resolve_spec_settings": True,
             "nevra_parser": True,
+            "transaction_api": True,
             "transaction_callbacks": True,
             "transaction_callback_owner": True,
             "transaction_ready": True,
@@ -80,6 +81,7 @@ def test_check_backend_prints_report(monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "libdnf5 Python bindings: available" in output
     assert "Backend capability: ready for candy-mode downloads" in output
+    assert "Transaction API: available" in output
     assert "Transaction callback ownership: available" in output
     assert "Transaction capability: ready for candy-mode install" in output
     assert "host-root install/upgrade/remove use native dnf5" in output
@@ -292,6 +294,7 @@ def test_check_backend_reports_transaction_unavailable(monkeypatch, capsys):
         "package_query": True,
         "resolve_spec_settings": True,
         "nevra_parser": True,
+        "transaction_api": False,
         "transaction_callbacks": False,
         "transaction_callback_owner": False,
         "transaction_ready": False,
@@ -302,5 +305,6 @@ def test_check_backend_reports_transaction_unavailable(monkeypatch, capsys):
 
     assert cli.main(["--check-backend"]) == 0
     output = capsys.readouterr().out
+    assert "Transaction API: unavailable" in output
     assert "Transaction callback ownership: unavailable" in output
     assert "Transaction capability: unavailable for explicit-installroot install" in output
