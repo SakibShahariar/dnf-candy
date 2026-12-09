@@ -111,7 +111,7 @@ class StageIndicator:
             self._thread.join()
         marker = "✓" if exc_type is None else "✗"
         try:
-            self.output.write(f"\r{marker} {self.label}\033[K\\n")
+            self.output.write(f"\r{marker} {self.label}\033[K\n")
             self.output.flush()
         except Exception:
             pass
