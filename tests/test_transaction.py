@@ -125,7 +125,7 @@ def test_system_repo_lock_result_is_respected():
 
 @pytest.mark.parametrize(
     "failure",
-    ["none", "solver", "lock", "gpg", "scriptlet", "rpm-run"],
+    ["none", "solver", "lock", "gpg", "scriptlet", "rpm-run", "releasever"],
 )
 def test_run_install_handles_mocked_transaction_outcomes(monkeypatch, failure):
     import sys
@@ -207,7 +207,7 @@ def test_run_install_handles_mocked_transaction_outcomes(monkeypatch, failure):
 
     option = SimpleNamespace(set=lambda priority, value: None)
     config = SimpleNamespace(get_installroot_option=lambda: option)
-    variable_values = {"releasever": "45"}
+    variable_values = {} if failure == "releasever" else {"releasever": "45"}
     variables = SimpleNamespace(
         set=lambda name, value: variable_values.__setitem__(name, value),
         get_value=lambda name: variable_values.get(name, ""),
@@ -274,9 +274,11 @@ def test_run_install_handles_mocked_transaction_outcomes(monkeypatch, failure):
     assert result == (0 if failure == "none" else 1), output.getvalue()
     if failure in {"none", "scriptlet", "rpm-run"}:
         assert resolved_transaction.description == "dnf-candy install hello"
-    if failure not in {"lock", "solver"}:
+    if failure not in {"lock", "solver", "releasever"}:
         assert "Install hello-0:1-1.x86_64" in output.getvalue()
-    if failure == "lock":
+    if failure == "releasever":
+        assert "no detectable release version" in output.getvalue()
+    elif failure == "lock":
         assert "could not acquire the installroot RPM database lock" in output.getvalue()
     elif failure == "solver":
         assert "dependency resolution failed" in output.getvalue()
