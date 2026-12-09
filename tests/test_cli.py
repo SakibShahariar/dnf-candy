@@ -95,6 +95,8 @@ def test_parse_candy_download_unsupported_options_pass_through():
     assert _parse_candy_download(["hello", "--url"]) is None
     assert _parse_candy_download([]) is None
     assert _parse_candy_download(["--destdir"]) is None
+    assert _parse_candy_download(["--destdir", ""]) is None
+    assert _parse_candy_download(["--destdir="]) is None
 
 
 def _fake_exec(monkeypatch, calls):
