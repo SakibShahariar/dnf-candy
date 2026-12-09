@@ -167,6 +167,9 @@ def test_reports_transaction_capability_separately():
     assert result["goal"] is True
     assert result["transaction_callbacks"] is True
     assert result["transaction_api"] is True
+    assert result["base_api"] is True
+    assert result["download_callbacks_api"] is True
+    assert result["download_callback_owner"] is True
     assert result["transaction_callback_owner"] is True
     assert result["transaction_ready"] is True
 
