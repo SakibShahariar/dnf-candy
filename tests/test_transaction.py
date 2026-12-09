@@ -44,3 +44,21 @@ def test_run_install_falls_back_when_not_a_terminal():
     assert (
         run_install(["hello"], installroot="/tmp/root", stream=stream) is None
     )
+
+
+
+class _Tty(io.StringIO):
+    def isatty(self):
+        return True
+
+
+def test_run_install_rejects_paths_resolving_to_host_root(monkeypatch):
+    from dnf_candy import transaction
+
+    monkeypatch.setattr(transaction.os.path, "realpath", lambda path: "/")
+
+    def fail_import():
+        raise AssertionError("must not load libdnf5 for a host-root alias")
+
+    monkeypatch.setattr(transaction, "import_libdnf5", fail_import)
+    assert run_install(["hello"], installroot="/tmp/..", stream=_Tty()) is None
