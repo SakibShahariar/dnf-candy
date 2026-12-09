@@ -178,7 +178,7 @@ def run_download(
         for spec in specs:
             query = libdnf5_rpm.PackageQuery(base)
             query.resolve_pkg_spec(
-                spec, libdnf5_base.ResolveSpecSettings(), True
+                spec, libdnf5_base.ResolveSpecSettings(), False
             )
             query.filter_available()
             if _needs_latest_filter(spec, libdnf5_rpm):
