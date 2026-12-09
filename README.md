@@ -35,13 +35,15 @@ sudo dnf-candy upgrade
 sudo dnf-candy remove firefox
 ```
 
-The current development version forwards arguments directly to `dnf5`. It does not yet draw an animation or parse DNF5's output.
-
-To run without the wrapper's future presentation layer:
+The current development version forwards package-management commands directly to `dnf5`. The animation engine can be previewed independently:
 
 ```bash
-sudo dnf-candy --no-candy upgrade
+dnf-candy --demo
 ```
+
+The demo requires an interactive terminal. It does not run a package transaction.
+
+`--no-candy` is reserved for disabling the presentation layer when it is integrated with DNF5; package commands currently pass straight through to DNF5.
 
 ## Development
 
