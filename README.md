@@ -2,7 +2,7 @@
 
 A Pac-Man-inspired terminal frontend for DNF5 on Fedora.
 
-**Status:** Early development. The initial repository scaffold provides a safe command-forwarding CLI; animated progress rendering is not implemented yet.
+**Status:** Early development. The initial repository scaffold provides a safe command-forwarding CLI and a standalone `--demo` animation; animated rendering is not yet attached to DNF5 transactions.
 
 ## Goals
 
@@ -15,7 +15,7 @@ A Pac-Man-inspired terminal frontend for DNF5 on Fedora.
 ## Requirements
 
 - Fedora Linux with DNF5 (`dnf5`)
-- Python 3.9 or newer
+- Python 3.10 or newer
 
 The initial wrapper has no third-party runtime dependencies.
 
@@ -61,4 +61,4 @@ pytest
 
 ## License
 
-GPL-3.0-or-later. See the SPDX license identifier in `pyproject.toml`.
+GPL-3.0-or-later. See the `LICENSE` file and the SPDX license identifier in `pyproject.toml`.
