@@ -14,7 +14,7 @@ import sys
 from typing import TextIO
 
 from dnf_candy.animation import render_progress, supports_color, terminal_columns
-from dnf_candy.backend import import_libdnf5
+from dnf_candy.backend import import_libdnf5, transaction_backend_ready
 from dnf_candy.download import ProgressTracker, _human_size, make_download_callbacks
 
 _CLEAR_EOL = "\033[K"
@@ -126,33 +126,7 @@ class TransactionTracker:
 
 def _supports_transaction_backend(libdnf5) -> bool:
     """Return whether the loaded bindings expose every API this path uses."""
-    base = getattr(libdnf5, "base", None)
-    repo = getattr(libdnf5, "repo", None)
-    rpm = getattr(libdnf5, "rpm", None)
-    callbacks = getattr(rpm, "TransactionCallbacks", None)
-    required_callbacks = (
-        "verify_start",
-        "verify_progress",
-        "transaction_start",
-        "transaction_progress",
-        "elem_progress",
-        "install_progress",
-        "install_stop",
-        "uninstall_progress",
-        "uninstall_stop",
-        "script_error",
-        "unpack_error",
-        "cpio_error",
-    )
-    return bool(
-        callable(getattr(base, "Base", None))
-        and callable(getattr(base, "Goal", None))
-        and callable(getattr(repo, "DownloadCallbacks", None))
-        and callable(getattr(repo, "DownloadCallbacksUniquePtr", None))
-        and callable(getattr(rpm, "TransactionCallbacksUniquePtr", None))
-        and callbacks is not None
-        and all(callable(getattr(callbacks, name, None)) for name in required_callbacks)
-    )
+    return transaction_backend_ready(libdnf5)
 
 
 def _acquire_system_repo_lock(base, utils) -> bool:
