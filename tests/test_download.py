@@ -106,3 +106,17 @@ def test_run_download_rejects_missing_destination_before_loading_bindings(
     missing = tmp_path / "missing"
     assert run_download(["hello"], destdir=str(missing), stream=output) == 1
     assert "does not exist" in output.getvalue()
+
+
+def test_run_download_falls_back_when_native_library_cannot_load(
+    monkeypatch, tmp_path
+):
+    class TTY(io.StringIO):
+        def isatty(self):
+            return True
+
+    def broken_import():
+        raise OSError("libdnf5 shared library unavailable")
+
+    monkeypatch.setattr("dnf_candy.download.import_libdnf5", broken_import)
+    assert run_download(["hello"], destdir=str(tmp_path), stream=TTY()) is None
