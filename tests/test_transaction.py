@@ -3,6 +3,8 @@
 import io
 from types import SimpleNamespace
 
+import pytest
+
 from dnf_candy.transaction import (
     TransactionTracker,
     _acquire_system_repo_lock,
@@ -121,7 +123,8 @@ def test_system_repo_lock_result_is_respected():
     assert calls == [(1, 2), (1, 2)]
 
 
-def test_run_install_completes_mocked_transaction(monkeypatch):
+@pytest.mark.parametrize("script_failure", [False, True])
+def test_run_install_completes_mocked_transaction(monkeypatch, script_failure):
     import sys
     from types import ModuleType
 
@@ -180,6 +183,8 @@ def test_run_install_completes_mocked_transaction(monkeypatch):
             self.callbacks.elem_progress(item, 0, 1)
             self.callbacks.install_progress(item, 1, 1)
             self.callbacks.install_stop(item, 1, 1)
+            if script_failure:
+                self.callbacks.script_error(item, "hello-0:1-1.x86_64", 0, 1)
             return 0
         def transaction_result_to_string(self, result): return "success"
         def get_rpm_messages(self): return []
@@ -258,10 +263,15 @@ def test_run_install_completes_mocked_transaction(monkeypatch):
         stream=output,
     )
 
-    assert result == 0, output.getvalue()
+    assert result == (1 if script_failure else 0), output.getvalue()
     assert resolved_transaction.description == "dnf-candy install hello"
     assert "Install hello-0:1-1.x86_64" in output.getvalue()
-    assert "Complete!" in output.getvalue()
+    if script_failure:
+        assert "Scriptlet error" in output.getvalue()
+        assert "transaction finished with 1 RPM callback error" in output.getvalue()
+        assert "Complete!" not in output.getvalue()
+    else:
+        assert "Complete!" in output.getvalue()
 
 
 def test_run_install_rejects_bind_mounted_host_root(monkeypatch):
