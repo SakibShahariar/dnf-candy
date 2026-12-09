@@ -86,6 +86,7 @@ def inspect_backend(
         "nevra_parser": False,
         "goal": False,
         "transaction_callbacks": False,
+        "transaction_callback_owner": False,
         "transaction_ready": False,
         "ready": False,
         "error": None,
@@ -138,15 +139,28 @@ def inspect_backend(
     result["goal"] = callable(getattr(base, "Goal", None))
     result["transaction_callbacks"] = bool(
         transaction_callbacks
-        and callable(getattr(transaction_callbacks, "install_progress", None))
-        and callable(getattr(transaction_callbacks, "elem_progress", None))
+        and callable(getattr(transaction_callbacks, "verify_start", None))
         and callable(getattr(transaction_callbacks, "verify_progress", None))
+        and callable(getattr(transaction_callbacks, "transaction_start", None))
+        and callable(getattr(transaction_callbacks, "transaction_progress", None))
+        and callable(getattr(transaction_callbacks, "elem_progress", None))
+        and callable(getattr(transaction_callbacks, "install_progress", None))
+        and callable(getattr(transaction_callbacks, "install_stop", None))
+        and callable(getattr(transaction_callbacks, "uninstall_progress", None))
+        and callable(getattr(transaction_callbacks, "uninstall_stop", None))
+        and callable(getattr(transaction_callbacks, "script_error", None))
+        and callable(getattr(transaction_callbacks, "unpack_error", None))
+        and callable(getattr(transaction_callbacks, "cpio_error", None))
+    )
+    result["transaction_callback_owner"] = callable(
+        getattr(rpm, "TransactionCallbacksUniquePtr", None)
     )
     result["transaction_ready"] = bool(
         executable
         and result["bindings"]
         and result["goal"]
         and result["transaction_callbacks"]
+        and result["transaction_callback_owner"]
     )
 
     if not executable:
