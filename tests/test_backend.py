@@ -30,7 +30,11 @@ def _complete_backend():
             PackageDownloader=object,
         ),
         base=SimpleNamespace(Base=object, ResolveSpecSettings=object),
-        rpm=SimpleNamespace(PackageQuery=object, Nevra=FakeNevra),
+        rpm=SimpleNamespace(
+            PackageQuery=object,
+            Nevra=FakeNevra,
+            TransactionCallbacksUniquePtr=lambda callbacks: callbacks,
+        ),
     )
 
 
@@ -102,13 +106,40 @@ def test_rejects_missing_package_downloader():
 
 
 class FakeTransactionCallbacks:
-    def install_progress(self, item, amount, total):
+    def verify_start(self, total):
+        pass
+
+    def verify_progress(self, amount, total):
+        pass
+
+    def transaction_start(self, total):
+        pass
+
+    def transaction_progress(self, amount, total):
         pass
 
     def elem_progress(self, item, amount, total):
         pass
 
-    def verify_progress(self, amount, total):
+    def install_progress(self, item, amount, total):
+        pass
+
+    def install_stop(self, item, amount, total):
+        pass
+
+    def uninstall_progress(self, item, amount, total):
+        pass
+
+    def uninstall_stop(self, item, amount, total):
+        pass
+
+    def script_error(self, item, nevra, script_type, return_code):
+        pass
+
+    def unpack_error(self, item):
+        pass
+
+    def cpio_error(self, item):
         pass
 
 
@@ -122,6 +153,7 @@ def test_reports_transaction_capability_separately():
     assert result["ready"] is True
     assert result["goal"] is False
     assert result["transaction_callbacks"] is False
+    assert result["transaction_callback_owner"] is True
     assert result["transaction_ready"] is False
 
     fake.base.Goal = object
@@ -132,4 +164,14 @@ def test_reports_transaction_capability_separately():
     )
     assert result["goal"] is True
     assert result["transaction_callbacks"] is True
+    assert result["transaction_callback_owner"] is True
     assert result["transaction_ready"] is True
+
+    fake.rpm.TransactionCallbacksUniquePtr = None
+    result = inspect_backend(
+        import_module=lambda name: fake,
+        find_executable=lambda name: "/usr/bin/dnf5",
+    )
+    assert result["transaction_callbacks"] is True
+    assert result["transaction_callback_owner"] is False
+    assert result["transaction_ready"] is False
