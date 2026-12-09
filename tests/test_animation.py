@@ -54,3 +54,19 @@ def test_progress_fraction_is_clamped():
 
 def test_progress_color_can_be_disabled():
     assert "\033[" not in render_progress(0.25, 20, color=False)
+
+
+
+def test_stage_indicator_reports_success_and_cleans_line():
+    import io
+
+    from dnf_candy.animation import StageIndicator
+
+    output = io.StringIO()
+    with StageIndicator(output, "Resolving dependencies", color=False):
+        pass
+
+    rendered = output.getvalue()
+    assert "Resolving dependencies" in rendered
+    assert "✓" in rendered
+    assert "\\033[K" in rendered
