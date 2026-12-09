@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -17,11 +17,14 @@ classifiers = [
   "Development Status :: 2 - Pre-Alpha",
   "Environment :: Console",
   "Intended Audience :: End Users/Desktop",
-  "License :: OSI Approved :: GNU General Public License v3 or later (GPLv3+)",
   "Operating System :: POSIX :: Linux",
   "Programming Language :: Python :: 3",
   "Topic :: System :: Software Distribution",
 ]
+
+[project.urls]
+Repository = "https://github.com/SakibShahariar/dnf-candy"
+Issues = "https://github.com/SakibShahariar/dnf-candy/issues"
 
 [project.optional-dependencies]
 dev = [
