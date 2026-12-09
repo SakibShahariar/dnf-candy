@@ -77,6 +77,10 @@ _TRANSACTION_METHODS = (
     "get_gpg_signature_problems", "set_callbacks", "set_description",
     "run", "transaction_result_to_string", "get_rpm_messages",
 )
+_BASE_TRANSACTION_METHODS = (
+    "get_config", "load_config", "get_vars", "setup",
+    "lock_system_repo", "get_repo_sack", "set_download_callbacks",
+)
 
 
 def transaction_api_capabilities(libdnf5) -> dict[str, bool]:
@@ -110,8 +114,16 @@ def transaction_api_capabilities(libdnf5) -> dict[str, bool]:
         and callable(getattr(download_callbacks, "progress", None))
         and callable(getattr(download_callbacks, "end", None))
     )
+    base_type = getattr(base, "Base", None)
+    base_api = bool(
+        callable(base_type)
+        and all(
+            callable(getattr(base_type, name, None))
+            for name in _BASE_TRANSACTION_METHODS
+        )
+    )
     return {
-        "base_api": callable(getattr(base, "Base", None)),
+        "base_api": base_api,
         "download_callbacks_api": download_callbacks_api,
         "download_callback_owner": callable(
             getattr(repo, "DownloadCallbacksUniquePtr", None)
