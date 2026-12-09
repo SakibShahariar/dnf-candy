@@ -137,23 +137,30 @@ def run_install(
     Returns an exit code, or ``None`` to signal "fall back to dnf5".
     """
     output = stream if stream is not None else sys.stderr
-    if not installroot or installroot == "/":
+    if not installroot:
+        return None
+    # Lexical checks alone are insufficient: paths such as /tmp/.. or a
+    # symlink to / resolve to the host root and must never enter this
+    # experimental transaction path.
+    if os.path.realpath(installroot) == os.path.sep:
         return None
     if not getattr(output, "isatty", lambda: False)():
         return None
 
     try:
         libdnf5 = import_libdnf5()
-    except OSError:
+        if libdnf5 is None:
+            return None
+        import libdnf5.conf
+        import libdnf5.utils
+    except (ImportError, OSError):
+        # An incomplete or unloadable binding installation must use native
+        # dnf5 rather than failing before the normal fallback can run.
         return None
-    if libdnf5 is None:
-        return None
+
     libdnf5_base = libdnf5.base
     libdnf5_repo = libdnf5.repo
     libdnf5_rpm = libdnf5.rpm
-
-    import libdnf5.conf
-    import libdnf5.utils
 
     columns = max(24, terminal_columns())
     label_width = max(8, min(24, columns // 3))
