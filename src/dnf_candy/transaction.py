@@ -309,9 +309,14 @@ def run_install(
         if releasever:
             base.get_vars().set("releasever", releasever)
         base.setup()
-        base.lock_system_repo(
+        if not base.lock_system_repo(
             libdnf5.utils.LockAccess_WRITE, libdnf5.utils.LockBlocking_BLOCKING
-        )
+        ):
+            print(
+                "dnf-candy: could not acquire the installroot RPM database lock.",
+                file=output,
+            )
+            return 1
 
         repo_sack = base.get_repo_sack()
         for directory in _REPO_DIRS:
