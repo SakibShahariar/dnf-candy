@@ -32,6 +32,17 @@ def _short(text: str, width: int) -> str:
     return text
 
 
+def _is_host_root(installroot: str) -> bool:
+    """Reject direct, symlinked, and bind-mounted aliases of the host root."""
+    if os.path.realpath(installroot) == os.path.sep:
+        return True
+    try:
+        return os.path.samefile(installroot, os.path.sep)
+    except OSError:
+        # A not-yet-created installroot cannot be the same directory inode.
+        return False
+
+
 def _detect_releasever(installroot: str) -> str | None:
     """Best-effort releasever from the target root's os-release, else the host's."""
     for root in (installroot, "/"):
@@ -154,10 +165,8 @@ def run_install(
     output = stream if stream is not None else sys.stderr
     if not installroot:
         return None
-    # Lexical checks alone are insufficient: paths such as /tmp/.. or a
-    # symlink to / resolve to the host root and must never enter this
-    # experimental transaction path.
-    if os.path.realpath(installroot) == os.path.sep:
+    # Reject direct, symlinked, and bind-mounted aliases of the host root.
+    if _is_host_root(installroot):
         return None
     if not getattr(output, "isatty", lambda: False)():
         return None
