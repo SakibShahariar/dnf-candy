@@ -124,6 +124,37 @@ class TransactionTracker:
         return f"\rCpio error: {description}{_CLEAR_EOL}\n"
 
 
+def _supports_transaction_backend(libdnf5) -> bool:
+    """Return whether the loaded bindings expose every API this path uses."""
+    base = getattr(libdnf5, "base", None)
+    repo = getattr(libdnf5, "repo", None)
+    rpm = getattr(libdnf5, "rpm", None)
+    callbacks = getattr(rpm, "TransactionCallbacks", None)
+    required_callbacks = (
+        "verify_start",
+        "verify_progress",
+        "transaction_start",
+        "transaction_progress",
+        "elem_progress",
+        "install_progress",
+        "install_stop",
+        "uninstall_progress",
+        "uninstall_stop",
+        "script_error",
+        "unpack_error",
+        "cpio_error",
+    )
+    return bool(
+        callable(getattr(base, "Base", None))
+        and callable(getattr(base, "Goal", None))
+        and callable(getattr(repo, "DownloadCallbacks", None))
+        and callable(getattr(repo, "DownloadCallbacksUniquePtr", None))
+        and callable(getattr(rpm, "TransactionCallbacksUniquePtr", None))
+        and callbacks is not None
+        and all(callable(getattr(callbacks, name, None)) for name in required_callbacks)
+    )
+
+
 def run_install(
     specs: list[str],
     *,
@@ -156,6 +187,9 @@ def run_install(
     except (ImportError, OSError):
         # An incomplete or unloadable binding installation must use native
         # dnf5 rather than failing before the normal fallback can run.
+        return None
+
+    if not _supports_transaction_backend(libdnf5):
         return None
 
     libdnf5_base = libdnf5.base
