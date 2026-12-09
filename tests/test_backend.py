@@ -58,6 +58,16 @@ class FakeTransactionCallbacks:
     def cpio_error(self, item): pass
 
 
+class FakeBase:
+    def get_config(self): pass
+    def load_config(self): pass
+    def get_vars(self): pass
+    def setup(self): pass
+    def lock_system_repo(self, access, blocking): pass
+    def get_repo_sack(self): pass
+    def set_download_callbacks(self, callbacks): pass
+
+
 def _complete_backend():
     return SimpleNamespace(
         repo=SimpleNamespace(
@@ -65,7 +75,7 @@ def _complete_backend():
             DownloadCallbacksUniquePtr=lambda callbacks: callbacks,
             PackageDownloader=object,
         ),
-        base=SimpleNamespace(Base=object, ResolveSpecSettings=object),
+        base=SimpleNamespace(Base=FakeBase, ResolveSpecSettings=object),
         rpm=SimpleNamespace(
             PackageQuery=object,
             Nevra=FakeNevra,
@@ -203,4 +213,34 @@ def test_transaction_readiness_also_requires_download_backend():
         find_executable=lambda name: "/usr/bin/dnf5",
     )
     assert result["ready"] is False
+    assert result["transaction_ready"] is False
+
+
+def test_transaction_readiness_rejects_incomplete_base_api():
+    fake = _complete_backend()
+    fake.base.Goal = FakeGoal
+    fake.base.Transaction = FakeTransaction
+    fake.base.GoalProblem_NO_PROBLEM = 0
+    fake.base.transaction = SimpleNamespace(
+        transaction_item_action_to_string=lambda action: str(action)
+    )
+    fake.rpm.TransactionCallbacks = FakeTransactionCallbacks
+
+    class IncompleteBase:
+        def get_config(self): pass
+        def load_config(self): pass
+        # get_vars is intentionally missing.
+        def setup(self): pass
+        def lock_system_repo(self, access, blocking): pass
+        def get_repo_sack(self): pass
+        def set_download_callbacks(self, callbacks): pass
+
+    fake.base.Base = IncompleteBase
+    result = inspect_backend(
+        import_module=lambda name: fake,
+        find_executable=lambda name: "/usr/bin/dnf5",
+    )
+
+    assert result["ready"] is True
+    assert result["base_api"] is False
     assert result["transaction_ready"] is False
