@@ -207,7 +207,11 @@ def test_run_install_handles_mocked_transaction_outcomes(monkeypatch, failure):
 
     option = SimpleNamespace(set=lambda priority, value: None)
     config = SimpleNamespace(get_installroot_option=lambda: option)
-    variables = SimpleNamespace(set=lambda name, value: None)
+    variable_values = {"releasever": "45"}
+    variables = SimpleNamespace(
+        set=lambda name, value: variable_values.__setitem__(name, value),
+        get_value=lambda name: variable_values.get(name, ""),
+    )
     repo_sack = FakeRepoSack()
 
     class FakeBase:
