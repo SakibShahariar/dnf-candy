@@ -69,7 +69,7 @@ The destination directory must already exist and be writable. Candy download cur
 
 ### Experimental candy install (`--installroot` only)
 
-With an explicit non-default installroot, the simple `install` form runs a real libdnf5 transaction into that root, rendering pacman progress for download, verification, preparation, and per-package installation. DNF5 derives `$releasever` from the target root's RPM database; when creating an empty root, provide the target release explicitly with `--releasever`:
+With an explicit non-default installroot, the simple `install` form runs a real libdnf5 transaction into that root, showing animated Pac-Man stage indicators for configuration, repository loading, and dependency resolution, then live package-download progress, signature verification, transaction preparation, and per-package installation. DNF5 derives `$releasever` from the target root's RPM database; when creating an empty root, provide the target release explicitly with `--releasever`:
 
 ```bash
 sudo dnf-candy --installroot=/tmp/candy-root --releasever=45 install hello
