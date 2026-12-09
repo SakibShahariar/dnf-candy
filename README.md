@@ -2,7 +2,7 @@
 
 A Pac-Man-inspired terminal frontend for DNF5 on Fedora.
 
-**Status:** Early development. The wrapper currently forwards package-management commands to the native `dnf5` executable. It includes a standalone animation demo and a read-only diagnostic for the optional libdnf5 Python callback API; transaction animation is not integrated yet.
+<**Status:** Early development. The CLI forwards commands safely to DNF5, includes a standalone `--demo` animation and a read-only `--check-backend` diagnostic for the libdnf5 Python callback API, and shows real Pac-Man progress for `download` in interactive terminals (via libdnf5). Animated rendering for install/upgrade transactions is not yet integrated.
 
 ## Goals
 
@@ -16,8 +16,9 @@ A Pac-Man-inspired terminal frontend for DNF5 on Fedora.
 
 - Fedora Linux with DNF5 (`dnf5`)
 - Python 3.10 or newer
+- For candy-mode `download` only: the libdnf5 Python bindings (Fedora package `python3-libdnf5`); the demo and plain passthrough do not need them
 
-The initial wrapper has no third-party Python runtime dependencies. The optional backend diagnostic requires Fedora's `python3-libdnf5` package.
+<The wrapper has no third-party runtime dependencies. Candy-mode `download` and the backend diagnostic use Fedora's `python3-libdnf5` bindings when available.
 
 ## Install for development
 
@@ -47,7 +48,7 @@ Check whether the current Python interpreter can access the DNF5 callback API:
 dnf-candy --check-backend
 ```
 
-This diagnostic is read-only. It does not initialize DNF, load repositories, acquire the package-manager lock, or modify the system. A successful result only confirms that the expected interfaces are present; it does not mean transaction integration is enabled.
+This diagnostic is read-only. It does not initialize DNF, load repositories, acquire the package-manager lock, or modify the system. A successful result only confirms that the expected interfaces are present; it does not mean install/upgrade transaction integration is enabled.
 
 The animation engine can be previewed independently:
 
@@ -57,7 +58,21 @@ dnf-candy --demo
 
 The demo requires an interactive terminal. It does not run a package transaction.
 
-`--no-candy` is reserved for disabling the presentation layer when it is integrated with DNF5; package commands currently pass straight through to DNF5.
+In an interactive terminal, `download` uses libdnf5 directly and renders
+real download progress (pacman eats a dot per percent downloaded):
+
+```bash
+dnf-candy download firefox
+dnf-candy download --destdir /tmp/rpms hello
+```
+
+Candy download applies only to that simple form (package specs plus
+`--destdir`). Everything else falls back to plain DNF5 passthrough:
+`--no-candy`, non-interactive output, unavailable libdnf5 bindings, and
+`download` options such as `--resolve` or `--url`.
+
+`--no-candy` disables the presentation layer entirely; package commands
+then pass straight through to DNF5.
 
 ## Development
 

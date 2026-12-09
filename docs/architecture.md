@@ -6,8 +6,24 @@ The command entry point currently uses `os.execv()` to hand control to the insta
 `dnf5` executable. This intentionally preserves DNF5's native argument parsing,
 prompts, standard streams, signal handling, exit status, and transaction behavior.
 
-The Pac-Man renderer is currently an independent terminal demo. It is not attached
+The Pac-Man renderer started as an independent terminal demo. It is not attached
 to package transactions and must not be presented as real download progress.
+
+## Implemented increment: candy download
+
+`dnf-candy download <specs...>` (optionally `--destdir`) is implemented via
+Option A, scoped to downloads only: load available repositories, resolve each
+spec to its latest available package, then download with a
+`libdnf5.repo.DownloadCallbacks` implementation whose real
+(total, downloaded) values drive `render_progress`. No RPM transaction is
+performed, so this path needs no privileges beyond writing the destination.
+
+Fallbacks to native DNF5 passthrough: `--no-candy`, non-interactive stderr,
+missing libdnf5 bindings, and any unsupported `download` option
+(`--resolve`, `--url`, `--srpm`, ...). Fedora installs the bindings in the
+system site-packages, invisible inside venvs, so the importer also probes
+the standard system locations for the running Python version before giving
+up.
 
 ## What the DNF5 interfaces provide
 
