@@ -397,10 +397,31 @@ def run_install(
             )
             for message in transaction.get_rpm_messages():
                 print(message, file=output)
+            # libdnf5 exposes the last RPM scriptlet's captured output on
+            # transaction failures. Keep this optional for older bindings.
+            get_script_output = getattr(
+                transaction, "get_last_script_output", None
+            )
+            if callable(get_script_output):
+                try:
+                    script_output = get_script_output()
+                except Exception:
+                    script_output = ""
+                if script_output:
+                    print("Last RPM scriptlet output:", file=output)
+                    print(script_output, file=output)
+            return 1
+
+        if tracker.failures:
+            print(
+                f"dnf-candy: transaction finished with {tracker.failures} "
+                "RPM callback error(s).",
+                file=output,
+            )
             return 1
 
         print("Complete!", file=output)
-        return 1 if tracker.failures else 0
+        return 0
     except KeyboardInterrupt:
         output.write(f"\r{_CLEAR_EOL}\r")
         output.flush()
