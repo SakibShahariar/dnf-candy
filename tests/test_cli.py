@@ -77,7 +77,8 @@ def test_check_backend_prints_report(monkeypatch, capsys):
     output = capsys.readouterr().out
     assert "libdnf5 Python bindings: available" in output
     assert "Backend capability: ready for candy-mode downloads" in output
-    assert "install/upgrade/remove transactions still use the native dnf5 executable" in output
+    assert "host-root install/upgrade/remove use native dnf5" in output
+    assert "experimental explicit-installroot install uses libdnf5" in output
 
 
 def test_check_backend_rejects_extra_arguments(capsys):
