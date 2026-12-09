@@ -84,6 +84,9 @@ def inspect_backend(
         "package_query": False,
         "resolve_spec_settings": False,
         "nevra_parser": False,
+        "goal": False,
+        "transaction_callbacks": False,
+        "transaction_ready": False,
         "ready": False,
         "error": None,
     }
@@ -129,6 +132,21 @@ def inspect_backend(
         and result["package_query"]
         and result["resolve_spec_settings"]
         and result["nevra_parser"]
+    )
+
+    transaction_callbacks = getattr(rpm, "TransactionCallbacks", None)
+    result["goal"] = callable(getattr(base, "Goal", None))
+    result["transaction_callbacks"] = bool(
+        transaction_callbacks
+        and callable(getattr(transaction_callbacks, "install_progress", None))
+        and callable(getattr(transaction_callbacks, "elem_progress", None))
+        and callable(getattr(transaction_callbacks, "verify_progress", None))
+    )
+    result["transaction_ready"] = bool(
+        executable
+        and result["bindings"]
+        and result["goal"]
+        and result["transaction_callbacks"]
     )
 
     if not executable:

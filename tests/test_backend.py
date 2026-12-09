@@ -99,3 +99,37 @@ def test_rejects_missing_package_downloader():
 
     assert result["ready"] is False
     assert result["package_downloader"] is False
+
+
+class FakeTransactionCallbacks:
+    def install_progress(self, item, amount, total):
+        pass
+
+    def elem_progress(self, item, amount, total):
+        pass
+
+    def verify_progress(self, amount, total):
+        pass
+
+
+def test_reports_transaction_capability_separately():
+    fake = _complete_backend()
+    result = inspect_backend(
+        import_module=lambda name: fake,
+        find_executable=lambda name: "/usr/bin/dnf5",
+    )
+    # Download-ready does not imply transaction-ready.
+    assert result["ready"] is True
+    assert result["goal"] is False
+    assert result["transaction_callbacks"] is False
+    assert result["transaction_ready"] is False
+
+    fake.base.Goal = object
+    fake.rpm.TransactionCallbacks = FakeTransactionCallbacks
+    result = inspect_backend(
+        import_module=lambda name: fake,
+        find_executable=lambda name: "/usr/bin/dnf5",
+    )
+    assert result["goal"] is True
+    assert result["transaction_callbacks"] is True
+    assert result["transaction_ready"] is True
