@@ -19,11 +19,24 @@ from dnf_candy.download import ProgressTracker, _human_size, make_download_callb
 
 _CLEAR_EOL = "\033[K"
 
-# Repository definition directories in order of preference. When an
-# installroot is set, libdnf5 resolves its default reposdir inside the
-# (usually empty) target root, so host repo definitions are loaded
-# explicitly instead.
-_REPO_DIRS = ("/usr/share/dnf5/repos.d", "/etc/yum.repos.d", "/etc/dnf/repos.d")
+# Host repository directories are a bootstrap fallback for a new installroot.
+_HOST_REPO_DIRS = ("/usr/share/dnf5/repos.d", "/etc/yum.repos.d", "/etc/dnf/repos.d")
+_TARGET_REPO_DIRS = ("usr/share/dnf5/repos.d", "etc/yum.repos.d", "etc/dnf/repos.d")
+
+
+def _load_repository_definitions(repo_sack, installroot: str) -> int:
+    """Prefer target-root repositories; use host definitions only as fallback."""
+    for relative in _TARGET_REPO_DIRS:
+        directory = os.path.join(installroot, relative)
+        if os.path.isdir(directory):
+            repo_sack.create_repos_from_dir(directory)
+
+    if repo_sack.size() == 0:
+        for directory in _HOST_REPO_DIRS:
+            if os.path.isdir(directory):
+                repo_sack.create_repos_from_dir(directory)
+
+    return repo_sack.size()
 
 
 def _short(text: str, width: int) -> str:
@@ -303,10 +316,7 @@ def run_install(
             return 1
 
         repo_sack = base.get_repo_sack()
-        for directory in _REPO_DIRS:
-            if os.path.isdir(directory):
-                repo_sack.create_repos_from_dir(directory)
-        if repo_sack.size() == 0:
+        if _load_repository_definitions(repo_sack, installroot) == 0:
             print(
                 "dnf-candy: no repository definitions found on this system.",
                 file=output,
