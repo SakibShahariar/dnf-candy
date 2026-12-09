@@ -6,6 +6,7 @@ import sys
 from dnf_candy import cli
 from dnf_candy.cli import (
     _extract_installroot,
+    _extract_releasever,
     _extract_wrapper_options,
     _parse_candy_download,
     _parse_candy_install,
@@ -184,6 +185,21 @@ def test_main_download_falls_back_when_candy_unavailable(monkeypatch):
     assert calls == [("/usr/bin/dnf5", ["/usr/bin/dnf5", "download", "hello"])]
 
 
+def test_extract_releasever_forms():
+    assert _extract_releasever(["--releasever", "45", "install", "hello"]) == (
+        ["install", "hello"], "45"
+    )
+    assert _extract_releasever(["--releasever=rawhide", "install"]) == (
+        ["install"], "rawhide"
+    )
+    assert _extract_releasever(["--releasever=", "install"]) == (
+        ["--releasever=", "install"], None
+    )
+    assert _extract_releasever(["install", "--releasever=45"]) == (
+        ["install", "--releasever=45"], None
+    )
+
+
 def test_extract_installroot_forms():
     assert _extract_installroot(["--installroot", "/tmp/r", "install", "hello"]) == (
         ["install", "hello"],
@@ -246,7 +262,7 @@ def test_main_install_routes_to_candy_with_installroot(monkeypatch):
     monkeypatch.setattr(cli.os, "execv", fail_exec)
     monkeypatch.setattr(sys, "stderr", _FakeTty())
     assert (
-        main(["--installroot=/tmp/root", "install", "-y", "--releasever=45", "hello"]) == 5
+        main(["--installroot=/tmp/root", "--releasever=45", "install", "-y", "hello"]) == 5
     )
     assert seen == {
         "specs": ["hello"],
@@ -274,11 +290,11 @@ def test_main_passthrough_reinserts_installroot(monkeypatch):
     _fake_exec(monkeypatch, calls)
     # Non-TTY stderr (default StringIO) forces the dnf5 passthrough path.
     monkeypatch.setattr(sys, "stderr", io.StringIO())
-    assert main(["--installroot", "/tmp/root", "list", "hello"]) == 0
+    assert main(["--installroot", "/tmp/root", "--releasever=45", "list", "hello"]) == 0
     assert calls == [
         (
             "/usr/bin/dnf5",
-            ["/usr/bin/dnf5", "--installroot=/tmp/root", "list", "hello"],
+            ["/usr/bin/dnf5", "--installroot=/tmp/root", "--releasever=45", "list", "hello"],
         )
     ]
 
