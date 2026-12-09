@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+import threading
 import time
 from typing import TextIO
 
@@ -68,6 +69,53 @@ def terminal_columns() -> int:
 def supports_color() -> bool:
     """Return whether ANSI color should be used in this environment."""
     return "NO_COLOR" not in os.environ and os.environ.get("TERM") != "dumb"
+
+
+
+class StageIndicator:
+    """Animate a Pac-Man lane while libdnf5 performs an indeterminate stage.
+
+    The worker only runs during synchronous setup/solver calls where libdnf5
+    does not expose a progress callback. It is stopped before callback-driven
+    progress begins, so terminal writes never compete with transaction bars.
+    """
+
+    def __init__(self, output: TextIO, label: str, *, color: bool = True) -> None:
+        self.output = output
+        self.label = label
+        self.color = color
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._width = max(12, min(24, terminal_columns() - len(label) - 5))
+
+    def _animate(self) -> None:
+        frame = 0
+        while not self._stop.is_set():
+            lane = render_frame(frame, self._width, color=self.color)
+            try:
+                self.output.write(f"\\r{self.label} {lane}\\033[K")
+                self.output.flush()
+            except Exception:
+                return
+            frame += 1
+            self._stop.wait(0.12)
+
+    def __enter__(self):
+        self._thread = threading.Thread(target=self._animate, daemon=True)
+        self._thread.start()
+        return self
+
+    def __exit__(self, exc_type, exc, traceback) -> bool:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join()
+        marker = "✓" if exc_type is None else "✗"
+        try:
+            self.output.write(f"\\r{marker} {self.label}\\033[K\\n")
+            self.output.flush()
+        except Exception:
+            pass
+        return False
 
 
 def run_demo(
