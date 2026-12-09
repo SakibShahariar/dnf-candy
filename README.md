@@ -69,13 +69,13 @@ The destination directory must already exist and be writable. Candy download cur
 
 ### Experimental candy install (`--installroot` only)
 
-With an explicit non-default installroot, the simple `install` form runs a real libdnf5 transaction into that root, rendering pacman progress for download, verification, preparation, and per-package installation:
+With an explicit non-default installroot, the simple `install` form runs a real libdnf5 transaction into that root, rendering pacman progress for download, verification, preparation, and per-package installation. DNF5 derives `$releasever` from the target root's RPM database; when creating an empty root, provide the target release explicitly with `--releasever`:
 
 ```bash
-sudo dnf-candy --installroot=/tmp/candy-root install hello
+sudo dnf-candy --installroot=/tmp/candy-root --releasever=45 install hello
 ```
 
-Without `-y`/`--assumeyes` it prints the transaction summary and prompts for confirmation. This path requires privileges (RPM chroots into the target root) and currently supports package specs plus `-y`/`--assumeyes` only. Installs without `--installroot`, into `/`, upgrades/removes, unsupported options, `--no-candy`, and non-interactive output all use native DNF5; a stripped `--installroot` is reinserted into passthrough arguments so DNF5 always targets the root you named.
+Without `-y`/`--assumeyes` it prints the transaction summary and prompts for confirmation. This path requires privileges (RPM chroots into the target root) and currently supports package specs, `-y`/`--assumeyes`, and `--releasever`. If the target RPM database does not provide a release version, candy mode stops with an actionable error instead of silently borrowing the host's release version; use `--releasever=VERSION` for a new installroot. Installs without `--installroot`, into `/`, upgrades/removes, unsupported options, `--no-candy`, and non-interactive output all use native DNF5; a stripped `--installroot` is reinserted into passthrough arguments so DNF5 always targets the root you named.
 
 `--no-candy` disables the presentation layer and passes package commands straight to DNF5.
 
