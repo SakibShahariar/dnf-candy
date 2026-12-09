@@ -290,7 +290,7 @@ def test_main_passthrough_reinserts_installroot(monkeypatch):
     _fake_exec(monkeypatch, calls)
     # Non-TTY stderr (default StringIO) forces the dnf5 passthrough path.
     monkeypatch.setattr(sys, "stderr", io.StringIO())
-    assert main(["--installroot", "/tmp/root", "--releasever=45", "list", "hello"]) == 0
+    assert main(["--releasever=45", "--installroot", "/tmp/root", "list", "hello"]) == 0
     assert calls == [
         (
             "/usr/bin/dnf5",
